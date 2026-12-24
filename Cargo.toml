@@ -1,0 +1,19 @@
+[package]
+name = "liteplay"
+version = "1.1.0"
+edition = "2021"
+description = "Lightweight VLC-like media player for Linux built in Rust with libmpv and GTK4"
+license = "GPL-3.0-or-later"
+
+[[bin]]
+name = "liteplay"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

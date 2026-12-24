@@ -1,0 +1,1 @@
+for<'a> unsafe fn(&'a Rc<AppState>) {show_open_files_dialog}
