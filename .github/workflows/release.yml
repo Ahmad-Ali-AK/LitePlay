@@ -23,7 +23,13 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libgtk-4-1 pkg-config
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libgtk-4-1 \
+            libglib2.0-dev \
+            libmpv-dev \
+            libmpv2 \
+            pkg-config
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
