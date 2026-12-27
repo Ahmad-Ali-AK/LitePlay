@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=LitePlay
+GenericName=Media Player
+Comment=Lightweight, bloat-free VLC-like media player powered by libmpv and Rust
+Exec=liteplay %F
+Icon=liteplay
+Terminal=false
+Type=Application
+Categories=AudioVideo;Player;Video;Audio;
+Keywords=video;audio;media;player;movie;music;mpv;vlc;lite;
+StartupWMClass=com.liteplay.player
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-flv;video/mpeg;video/mp2t;video/ogg;video/x-ms-wmv;video/3gpp;video/dv;audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/mp4;audio/aac;audio/x-ms-wma;audio/opus;audio/x-ape;audio/x-mpegurl;application/vnd.apple.mpegurl;application/x-mpegurl;
