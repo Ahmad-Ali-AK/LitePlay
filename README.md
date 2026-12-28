@@ -1,4 +1,4 @@
-# LitePlay
+# LitePlay v4.1
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
 
@@ -7,7 +7,7 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 - **Zero external Rust crates** — pure `std` + direct FFI bindings to system `libmpv2` and `libgtk-4-1`
 - **No duplicate bundled codecs** — uses system `libmpv2` / FFmpeg with hardware decoding (`hwdec=auto-safe`)
 - **Removed bloat** — no telemetry, no update checks, no cloud feeds, no Lua extensions, no heavy skins engine, no transcoding wizard, no web server, no DLNA/UPnP/podcast directories
-- **Tiny footprint** — stripped LTO release binary and compact native installers for Linux and Windows
+- **Snappy & tiny footprint** — `opt-level = 3` LTO stripped release binary with zero-allocation URL, extension, and natural-sort paths, plus compact native installers for Linux and Windows
 
 ## Features
 
@@ -22,13 +22,13 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 ## Installing the `.deb`
 
 ```bash
-sudo apt install ./liteplay_1.0.0_amd64.deb
+sudo apt install ./liteplay_4.1.0_amd64.deb
 ```
 
 Or with `dpkg`:
 
 ```bash
-sudo dpkg -i liteplay_1.0.0_amd64.deb
+sudo dpkg -i liteplay_4.1.0_amd64.deb
 sudo apt -f install
 ```
 

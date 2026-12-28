@@ -86,90 +86,94 @@ pub fn display_name(target: &str) -> String {
         .unwrap_or_else(|| target.to_string())
 }
 
+#[inline]
+fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
+    s.len() >= prefix.len()
+        && s.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
 pub fn is_url(s: &str) -> bool {
-    let lower = s.to_ascii_lowercase();
-    lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("rtsp://")
-        || lower.starts_with("rtmp://")
-        || lower.starts_with("udp://")
-        || lower.starts_with("rtp://")
-        || lower.starts_with("mms://")
-        || lower.starts_with("dvd://")
-        || lower.starts_with("bd://")
+    starts_with_ignore_ascii_case(s, "http://")
+        || starts_with_ignore_ascii_case(s, "https://")
+        || starts_with_ignore_ascii_case(s, "rtsp://")
+        || starts_with_ignore_ascii_case(s, "rtmp://")
+        || starts_with_ignore_ascii_case(s, "udp://")
+        || starts_with_ignore_ascii_case(s, "rtp://")
+        || starts_with_ignore_ascii_case(s, "mms://")
+        || starts_with_ignore_ascii_case(s, "dvd://")
+        || starts_with_ignore_ascii_case(s, "bd://")
+}
+
+#[inline]
+fn has_extension(path: &Path, exts: &[&str]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| exts.iter().any(|ext| ext.eq_ignore_ascii_case(e)))
+        .unwrap_or(false)
 }
 
 pub fn is_media_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| MEDIA_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+    has_extension(path, MEDIA_EXTENSIONS)
 }
 
 pub fn is_subtitle_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| SUBTITLE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+    has_extension(path, SUBTITLE_EXTENSIONS)
 }
 
 pub fn is_playlist_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| PLAYLIST_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+    has_extension(path, PLAYLIST_EXTENSIONS)
 }
 
 /// Natural (human) case-insensitive comparison: "ep2.mkv" < "ep10.mkv".
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let mut ai = a.chars().peekable();
-    let mut bi = b.chars().peekable();
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut ai = 0;
+    let mut bi = 0;
 
-    loop {
-        match (ai.peek().copied(), bi.peek().copied()) {
-            (None, None) => return Ordering::Equal,
-            (None, Some(_)) => return Ordering::Less,
-            (Some(_), None) => return Ordering::Greater,
-            (Some(ac), Some(bc)) if ac.is_ascii_digit() && bc.is_ascii_digit() => {
-                let mut as_num = String::new();
-                while let Some(&c) = ai.peek() {
-                    if c.is_ascii_digit() {
-                        as_num.push(c);
-                        ai.next();
-                    } else {
-                        break;
-                    }
-                }
-                let mut bs_num = String::new();
-                while let Some(&c) = bi.peek() {
-                    if c.is_ascii_digit() {
-                        bs_num.push(c);
-                        bi.next();
-                    } else {
-                        break;
-                    }
-                }
-                let a_trim = as_num.trim_start_matches('0');
-                let b_trim = bs_num.trim_start_matches('0');
-                let ord = a_trim
-                    .len()
-                    .cmp(&b_trim.len())
-                    .then_with(|| a_trim.cmp(b_trim))
-                    .then_with(|| as_num.len().cmp(&bs_num.len()));
-                if ord != Ordering::Equal {
-                    return ord;
-                }
+    while ai < ab.len() && bi < bb.len() {
+        let ac = ab[ai];
+        let bc = bb[bi];
+        if ac.is_ascii_digit() && bc.is_ascii_digit() {
+            let a_start = ai;
+            while ai < ab.len() && ab[ai].is_ascii_digit() {
+                ai += 1;
             }
-            (Some(ac), Some(bc)) => {
-                ai.next();
-                bi.next();
-                let ord = ac.to_lowercase().cmp(bc.to_lowercase());
-                if ord != Ordering::Equal {
-                    return ord;
-                }
+            let b_start = bi;
+            while bi < bb.len() && bb[bi].is_ascii_digit() {
+                bi += 1;
             }
+            let a_slice = &ab[a_start..ai];
+            let b_slice = &bb[b_start..bi];
+            let a_trim = &a_slice[a_slice.iter().position(|&c| c != b'0').unwrap_or(a_slice.len())..];
+            let b_trim = &b_slice[b_slice.iter().position(|&c| c != b'0').unwrap_or(b_slice.len())..];
+            let ord = a_trim
+                .len()
+                .cmp(&b_trim.len())
+                .then_with(|| a_trim.cmp(b_trim))
+                .then_with(|| a_slice.len().cmp(&b_slice.len()));
+            if ord != Ordering::Equal {
+                return ord;
+            }
+        } else if ac.is_ascii() && bc.is_ascii() {
+            let ord = ac.to_ascii_lowercase().cmp(&bc.to_ascii_lowercase());
+            if ord != Ordering::Equal {
+                return ord;
+            }
+            ai += 1;
+            bi += 1;
+        } else {
+            let a_ch = a[ai..].chars().next().unwrap();
+            let b_ch = b[bi..].chars().next().unwrap();
+            let ord = a_ch.to_lowercase().cmp(b_ch.to_lowercase());
+            if ord != Ordering::Equal {
+                return ord;
+            }
+            ai += a_ch.len_utf8();
+            bi += b_ch.len_utf8();
         }
     }
+    ab.len().cmp(&bb.len())
 }
 
 pub fn collect_media_in_dir(dir: &Path, out: &mut Vec<PathBuf>) {
