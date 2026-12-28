@@ -1,6 +1,6 @@
 # LitePlay
 
-A fast, lightweight, bloat-free VLC-like media player for Linux & Windows built in **Rust** with **GTK4** and **libmpv**.
+A lightweight, fast, feature-rich, and  bloat-free VLC-like media player for Linux & Windows built in **Rust** with **GTK4** and **libmpv**.
 
 ## Philosophy: Essentials Only, Zero Bloat
 
