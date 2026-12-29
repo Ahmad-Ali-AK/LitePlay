@@ -11,7 +11,7 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 
 ## Features
 
-- **Appearance & Typography**: **7 built-in themes** and **5 curated fonts** to customize the interface cleanly without external skin engines
+- **Appearance & Typography**: **9 built-in themes** and **5 curated fonts** to customize the interface cleanly without external skin engines
 - **Core playback**: Play/Pause, Stop, Previous, Next, accurate seek bar, elapsed/remaining time toggle, volume boost (0–150%), mute, playback speed (0.25x–4.0x), frame step forward/back, A-B loop
 - **Video**: OpenGL rendering via `libmpv` render API (works on X11, Wayland, and Windows), fullscreen with auto-hiding controls & cursor, aspect ratio override (Auto, 16:9, 4:3, 21:9), 90° rotation, hardware decoding toggle, PNG screenshots (`~/Pictures/`)
 - **Picture & sync adjustments**: Brightness, contrast, saturation, gamma, hue, audio delay, subtitle delay, subtitle scale, reset all
