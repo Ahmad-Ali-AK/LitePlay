@@ -2,12 +2,18 @@
 set -euo pipefail
 
 APP_NAME="liteplay"
-VERSION="4.1.0"
+VERSION="4.7.0"
+WITH_CODECS="${WITH_CODECS:-0}"
 ARCH="$(dpkg --print-architecture)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT_DIR/target/deb"
-PKG_DIR="$BUILD_DIR/${APP_NAME}_${VERSION}_${ARCH}"
-OUT_DEB="$ROOT_DIR/${APP_NAME}_${VERSION}_${ARCH}.deb"
+if [ "$WITH_CODECS" = "1" ]; then
+    PKG_DIR="$BUILD_DIR/${APP_NAME}_${VERSION}_with-codecs_${ARCH}"
+    OUT_DEB="$ROOT_DIR/${APP_NAME}_${VERSION}_with-codecs_${ARCH}.deb"
+else
+    PKG_DIR="$BUILD_DIR/${APP_NAME}_${VERSION}_${ARCH}"
+    OUT_DEB="$ROOT_DIR/${APP_NAME}_${VERSION}_${ARCH}.deb"
+fi
 
 echo "Building ${APP_NAME} (release)..."
 if command -v cargo >/dev/null 2>&1; then
@@ -29,14 +35,36 @@ fi
 
 echo "Staging Debian package layout..."
 rm -rf "$PKG_DIR"
-mkdir -p \
-    "$PKG_DIR/DEBIAN" \
-    "$PKG_DIR/usr/bin" \
-    "$PKG_DIR/usr/share/applications" \
-    "$PKG_DIR/usr/share/icons/hicolor/scalable/apps"
+if [ "$WITH_CODECS" = "1" ]; then
+    mkdir -p \
+        "$PKG_DIR/DEBIAN" \
+        "$PKG_DIR/usr/bin" \
+        "$PKG_DIR/usr/lib/liteplay" \
+        "$PKG_DIR/usr/share/applications" \
+        "$PKG_DIR/usr/share/icons/hicolor/scalable/apps"
 
-install -m 0755 "$BIN_PATH" "$PKG_DIR/usr/bin/$APP_NAME"
-strip --strip-unneeded "$PKG_DIR/usr/bin/$APP_NAME" 2>/dev/null || true
+    install -m 0755 "$BIN_PATH" "$PKG_DIR/usr/lib/liteplay/liteplay.bin"
+    strip --strip-unneeded "$PKG_DIR/usr/lib/liteplay/liteplay.bin" 2>/dev/null || true
+    bash "$ROOT_DIR/scripts/bundle_codecs.sh" "$PKG_DIR/usr/lib/liteplay"
+
+    cat > "$PKG_DIR/usr/bin/$APP_NAME" <<'EOF'
+#!/bin/sh
+export LD_LIBRARY_PATH="/usr/lib/liteplay${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec /usr/lib/liteplay/liteplay.bin "$@"
+EOF
+    chmod 0755 "$PKG_DIR/usr/bin/$APP_NAME"
+    EXTRA_DEPENDS=""
+else
+    mkdir -p \
+        "$PKG_DIR/DEBIAN" \
+        "$PKG_DIR/usr/bin" \
+        "$PKG_DIR/usr/share/applications" \
+        "$PKG_DIR/usr/share/icons/hicolor/scalable/apps"
+
+    install -m 0755 "$BIN_PATH" "$PKG_DIR/usr/bin/$APP_NAME"
+    strip --strip-unneeded "$PKG_DIR/usr/bin/$APP_NAME" 2>/dev/null || true
+    EXTRA_DEPENDS=", libmpv2 (>= 0.35)"
+fi
 
 install -m 0644 "$ROOT_DIR/assets/liteplay.desktop" "$PKG_DIR/usr/share/applications/liteplay.desktop"
 install -m 0644 "$ROOT_DIR/assets/liteplay.svg" "$PKG_DIR/usr/share/icons/hicolor/scalable/apps/liteplay.svg"
@@ -50,7 +78,7 @@ Section: video
 Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
-Depends: libc6, libmpv2 (>= 0.35), libgtk-4-1 (>= 4.10), libglib2.0-0t64 | libglib2.0-0, libegl1, libglx0
+Depends: libc6${EXTRA_DEPENDS}, libgtk-4-1 (>= 4.10), libglib2.0-0t64 | libglib2.0-0, libegl1, libglx0
 Maintainer: LitePlay Contributors <noreply@example.com>
 Description: Lightweight VLC-like media player written in Rust
  LitePlay is a fast, minimal, bloat-free desktop media player built in Rust

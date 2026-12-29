@@ -382,6 +382,9 @@ extern "C" {
     pub fn gtk_toggle_button_new() -> *mut GtkWidget;
     pub fn gtk_toggle_button_get_active(toggle_button: *mut GtkToggleButton) -> GBoolean;
     pub fn gtk_toggle_button_set_active(toggle_button: *mut GtkToggleButton, is_active: GBoolean);
+    pub fn gtk_check_button_new_with_label(label: *const c_char) -> *mut GtkWidget;
+    pub fn gtk_check_button_get_active(check_button: *mut GtkWidget) -> GBoolean;
+    pub fn gtk_check_button_set_active(check_button: *mut GtkWidget, setting: GBoolean);
 
     pub fn gtk_menu_button_new() -> *mut GtkWidget;
     pub fn gtk_menu_button_set_icon_name(button: *mut GtkMenuButton, icon_name: *const c_char);
@@ -408,6 +411,7 @@ extern "C" {
 
     pub fn gtk_entry_new() -> *mut GtkWidget;
     pub fn gtk_search_entry_new() -> *mut GtkWidget;
+    pub fn gtk_link_button_new_with_label(uri: *const c_char, label: *const c_char) -> *mut GtkWidget;
     pub fn gtk_entry_set_placeholder_text(entry: *mut GtkEntry, text: *const c_char);
     pub fn gtk_entry_set_activates_default(entry: *mut GtkEntry, setting: GBoolean);
     pub fn gtk_editable_get_text(editable: *mut GtkEditable) -> *const c_char;

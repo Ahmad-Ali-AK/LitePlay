@@ -84,8 +84,8 @@ impl MpvPlayer {
             set_opt("terminal", "no");
             set_opt("msg-level", "all=error");
             set_opt("cache", "yes");
-            set_opt("demuxer-max-bytes", "64MiB");
-            set_opt("demuxer-max-back-bytes", "16MiB");
+            set_opt("demuxer-max-bytes", "32MiB");
+            set_opt("demuxer-max-back-bytes", "8MiB");
             set_opt("hr-seek-framedrop", "yes");
             set_opt("video-sync", "audio");
             set_opt("reset-on-next-file", "pause");

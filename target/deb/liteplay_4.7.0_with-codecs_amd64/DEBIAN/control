@@ -1,0 +1,15 @@
+Package: liteplay
+Version: 4.7.0
+Section: video
+Priority: optional
+Architecture: amd64
+Installed-Size: 206776
+Depends: libc6, libgtk-4-1 (>= 4.10), libglib2.0-0t64 | libglib2.0-0, libegl1, libglx0
+Maintainer: LitePlay Contributors <noreply@example.com>
+Description: Lightweight VLC-like media player written in Rust
+ LitePlay is a fast, minimal, bloat-free desktop media player built in Rust
+ using GTK4 and libmpv. It keeps the essential playback features you expect
+ from VLC—hardware-accelerated video, audio/subtitle track switching, external
+ subtitles, playback speed, aspect ratio, rotation, picture adjustments,
+ A-B loop, screenshots, playlists (M3U/M3U8), network streams, drag-and-drop,
+ and classic hotkeys—with no telemetry, plugins, cloud feeds, or extra bloat.

@@ -32,13 +32,13 @@ if [ ! -f "$EXE" ]; then
     exit 1
 fi
 
-STAGE="$WIN_DIR/target/portable/LitePlay-1.3.0-win64"
+STAGE="$WIN_DIR/target/portable/LitePlay-4.7.0-win64"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 cp "$EXE" "$STAGE/liteplay.exe"
 cp "$REPO_DIR/assets/liteplay.svg" "$STAGE/liteplay.svg"
 cat > "$STAGE/README-WINDOWS.txt" <<'TXT'
-LitePlay v1.2.0 for Windows (x64)
+LitePlay v4.7.0 for Windows (x64)
 =================================
 Created by Ahmed — Made with Love in Pakistan
 GitHub: https://github.com/Ahmad-Ali-AK/LitePlay-/
@@ -65,9 +65,9 @@ Shortcuts:
   Q            Quit
 TXT
 
-OUT_ZIP="$REPO_DIR/liteplay-1.3.0-windows-x64.zip"
+OUT_ZIP="$REPO_DIR/liteplay-4.7.0-windows-x64.zip"
 rm -f "$OUT_ZIP"
-(cd "$WIN_DIR/target/portable" && zip -q -r "$OUT_ZIP" "LitePlay-1.3.0-win64")
+(cd "$WIN_DIR/target/portable" && zip -q -r "$OUT_ZIP" "LitePlay-4.7.0-win64")
 cp "$EXE" "$REPO_DIR/liteplay.exe"
 
 echo "Built Windows deliverables:"

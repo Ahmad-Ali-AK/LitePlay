@@ -13,7 +13,7 @@ use crate::ffi::mpv::*;
 use crate::player::*;
 use crate::playlist::*;
 use crate::state_store::StateStore;
-use crate::ui::style::APP_CSS;
+use crate::ui::style::{build_theme_css, find_font, find_theme, APP_CSS, FONTS, THEMES};
 
 static ALIVE: AtomicBool = AtomicBool::new(false);
 static WAKEUP_PENDING: AtomicBool = AtomicBool::new(false);
@@ -107,8 +107,10 @@ struct AppState {
 
     context_popover: *mut GtkPopover,
     more_popover: *mut GtkPopover,
+    themes_popover: *mut GtkPopover,
     tracks_popover: *mut GtkPopover,
     speed_popover: *mut GtkPopover,
+    theme_provider: *mut GtkCssProvider,
 
     player: RefCell<MpvPlayer>,
     playlist: RefCell<Playlist>,
@@ -154,7 +156,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     player.set_flag("mute", cfg.muted);
     player.set_str("hwdec", if cfg.hwdec { "auto-safe" } else { "no" });
 
-    install_css_and_icons();
+    let theme_provider = install_css_and_icons(&cfg.theme, &cfg.font);
 
     let window = gtk_application_window_new(gtk_app) as *mut GtkWindow;
     gtk_window_set_title(window, cstr("LitePlay").as_ptr());
@@ -175,12 +177,14 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     gtk_header_bar_pack_start(hb, stream_btn);
 
     let title_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    gtk_widget_set_halign(title_box, GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(title_box, GTRUE);
+    gtk_widget_set_halign(title_box, GTK_ALIGN_FILL);
     gtk_widget_set_valign(title_box, GTK_ALIGN_CENTER);
     let header_title_label = gtk_label_new(cstr("LitePlay").as_ptr());
     gtk_widget_add_css_class(header_title_label, cstr("header-title").as_ptr());
+    gtk_widget_set_hexpand(header_title_label, GTRUE);
     gtk_label_set_ellipsize(header_title_label as *mut GtkLabel, PANGO_ELLIPSIZE_MIDDLE);
-    gtk_label_set_max_width_chars(header_title_label as *mut GtkLabel, 42);
+    gtk_label_set_xalign(header_title_label as *mut GtkLabel, 0.5);
     let header_badge_label = gtk_label_new(cstr("").as_ptr());
     gtk_widget_add_css_class(header_badge_label, cstr("media-badge").as_ptr());
     gtk_widget_set_visible(header_badge_label, GFALSE);
@@ -211,6 +215,27 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     let info_btn = icon_btn("dialog-information-symbolic", "Media Info (I)");
     gtk_header_bar_pack_end(hb, info_btn);
 
+    let about_btn = gtk_button_new_with_label(cstr("About").as_ptr());
+    gtk_widget_set_tooltip_text(
+        about_btn,
+        cstr("About LitePlay, Shortcuts & GitHub").as_ptr(),
+    );
+    gtk_header_bar_pack_end(hb, about_btn);
+
+    let themes_btn = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(
+        themes_btn as *mut GtkMenuButton,
+        cstr("preferences-desktop-theme-symbolic").as_ptr(),
+    );
+    gtk_widget_set_tooltip_text(
+        themes_btn,
+        cstr("Themes (9 built-in themes)").as_ptr(),
+    );
+    let themes_popover = gtk_popover_new();
+    gtk_popover_set_has_arrow(themes_popover as *mut GtkPopover, GTRUE);
+    gtk_menu_button_set_popover(themes_btn as *mut GtkMenuButton, themes_popover);
+    gtk_header_bar_pack_end(hb, themes_btn);
+
     gtk_window_set_titlebar(window, header);
 
     // Root layout
@@ -222,7 +247,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     gtk_widget_set_hexpand(paned, GTRUE);
     gtk_widget_set_vexpand(paned, GTRUE);
     gtk_paned_set_resize_end_child(paned as *mut GtkPaned, GFALSE);
-    gtk_paned_set_shrink_end_child(paned as *mut GtkPaned, GFALSE);
+    gtk_paned_set_shrink_end_child(paned as *mut GtkPaned, GTRUE);
 
     // Video overlay
     let video_overlay = gtk_overlay_new();
@@ -279,7 +304,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
         if cfg.playlist_open { GTRUE } else { GFALSE },
     );
     gtk_paned_set_end_child(paned as *mut GtkPaned, playlist_panel);
-    gtk_paned_set_position(paned as *mut GtkPaned, (cfg.win_width - 300).max(480));
+    gtk_paned_set_position(paned as *mut GtkPaned, (cfg.win_width - 240).max(480));
 
     gtk_box_append(root_box as *mut GtkBox, paned);
 
@@ -351,8 +376,10 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
         time_total_btn: time_total_btn as *mut GtkButton,
         context_popover: context_popover as *mut GtkPopover,
         more_popover: more_popover as *mut GtkPopover,
+        themes_popover: themes_popover as *mut GtkPopover,
         tracks_popover: tracks_popover as *mut GtkPopover,
         speed_popover: speed_popover as *mut GtkPopover,
+        theme_provider,
         player: RefCell::new(player),
         playlist: RefCell::new(playlist),
         store: RefCell::new(store),
@@ -421,6 +448,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     connect_clicked(folder_btn, on_open_folder_clicked);
     connect_clicked(stream_btn, on_open_stream_clicked);
     connect_clicked(info_btn, on_info_clicked);
+    connect_clicked(about_btn, on_about_clicked);
     connect_signal(
         playlist_btn,
         "toggled",
@@ -431,6 +459,12 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
         more_popover,
         "show",
         std::mem::transmute(on_more_popover_show as unsafe extern "C" fn(*mut GtkWidget, *mut c_void)),
+        ptr::null_mut(),
+    );
+    connect_signal(
+        themes_popover,
+        "show",
+        std::mem::transmute(on_themes_popover_show as unsafe extern "C" fn(*mut GtkWidget, *mut c_void)),
         ptr::null_mut(),
     );
     connect_signal(
@@ -632,7 +666,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
 
     let timer_id = g_timeout_add_full(
         G_PRIORITY_DEFAULT,
-        400,
+        600,
         Some(on_autohide_tick),
         ptr::null_mut(),
         None,
@@ -645,6 +679,11 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
     let init_args = INITIAL_ARGS.with(|slot| slot.borrow_mut().drain(..).collect::<Vec<_>>());
     if !init_args.is_empty() {
         open_targets(&state, init_args, true);
+    } else if cfg.auto_resume {
+        let last = state.store.borrow().recent_items(1).into_iter().next();
+        if let Some(entry) = last {
+            open_targets(&state, vec![entry.target], true);
+        }
     }
 }
 
@@ -720,10 +759,10 @@ unsafe fn save_current_progress(app: &Rc<AppState>) {
     app.store.borrow_mut().record_position(&target, &title, pos, dur);
 }
 
-unsafe fn install_css_and_icons() {
+unsafe fn install_css_and_icons(initial_theme: &str, initial_font: &str) -> *mut GtkCssProvider {
     let display = gdk_display_get_default();
     if display.is_null() {
-        return;
+        return ptr::null_mut();
     }
     let provider = gtk_css_provider_new();
     let css = cstr(APP_CSS);
@@ -735,10 +774,67 @@ unsafe fn install_css_and_icons() {
     );
     g_object_unref(provider as *mut c_void);
 
+    let theme_provider = gtk_css_provider_new();
+    let t_css = cstr(&build_theme_css(
+        find_theme(initial_theme),
+        find_font(initial_font),
+    ));
+    gtk_css_provider_load_from_string(theme_provider, t_css.as_ptr());
+    gtk_style_context_add_provider_for_display(
+        display,
+        theme_provider as *mut GtkStyleProvider,
+        GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+    );
+
     let theme = gtk_icon_theme_get_for_display(display);
     if !theme.is_null() {
         gtk_icon_theme_add_search_path(theme, cstr("/usr/share/icons/hicolor").as_ptr());
     }
+    theme_provider
+}
+
+unsafe fn refresh_appearance_css(app: &Rc<AppState>) {
+    let (tid, fid) = {
+        let st = app.store.borrow();
+        (st.config.theme.clone(), st.config.font.clone())
+    };
+    let t = find_theme(&tid);
+    let f = find_font(&fid);
+    if !app.theme_provider.is_null() {
+        let css = cstr(&build_theme_css(t, f));
+        gtk_css_provider_load_from_string(app.theme_provider, css.as_ptr());
+    }
+}
+
+unsafe fn apply_theme(app: &Rc<AppState>, id: &str) {
+    let t = find_theme(id);
+    {
+        let mut st = app.store.borrow_mut();
+        st.config.theme = t.id.to_string();
+        st.save_config();
+    }
+    refresh_appearance_css(app);
+    show_toast(app, &format!("Theme: {}", t.name), false);
+}
+
+unsafe fn apply_font(app: &Rc<AppState>, id: &str) {
+    let f = find_font(id);
+    {
+        let mut st = app.store.borrow_mut();
+        st.config.font = f.id.to_string();
+        st.save_config();
+    }
+    refresh_appearance_css(app);
+    show_toast(app, &format!("Font: {}", f.name), false);
+}
+
+unsafe fn sync_play_icon(app: &Rc<AppState>, paused: bool) {
+    let icon = if paused || !*app.has_media.borrow() {
+        "media-playback-start-symbolic"
+    } else {
+        "media-playback-pause-symbolic"
+    };
+    gtk_button_set_icon_name(app.play_btn, cstr(icon).as_ptr());
 }
 
 unsafe fn icon_btn(icon: &str, tooltip: &str) -> *mut GtkWidget {
@@ -998,7 +1094,7 @@ unsafe fn build_playlist_sidebar() -> (
     *mut GtkWidget,
 ) {
     let panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_size_request(panel, 290, -1);
+    gtk_widget_set_size_request(panel, 120, -1);
     gtk_widget_add_css_class(panel, cstr("playlist-panel").as_ptr());
 
     let header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
@@ -1025,12 +1121,18 @@ unsafe fn build_playlist_sidebar() -> (
     gtk_widget_set_margin_bottom(search, 2);
     gtk_box_append(panel as *mut GtkBox, search);
 
-    // Compact action toolbar
-    let toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-    gtk_widget_set_margin_start(toolbar, 6);
-    gtk_widget_set_margin_end(toolbar, 6);
-    gtk_widget_set_margin_top(toolbar, 4);
-    gtk_widget_set_margin_bottom(toolbar, 4);
+    // Compact scrollable action toolbar so the sidebar can shrink freely
+    let toolbar_scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(
+        toolbar_scroll as *mut GtkScrolledWindow,
+        GTK_POLICY_AUTOMATIC,
+        GTK_POLICY_NEVER,
+    );
+    let toolbar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 1);
+    gtk_widget_set_margin_start(toolbar, 4);
+    gtk_widget_set_margin_end(toolbar, 4);
+    gtk_widget_set_margin_top(toolbar, 2);
+    gtk_widget_set_margin_bottom(toolbar, 2);
 
     let add_btn = icon_btn("list-add-symbolic", "Add Files");
     let rem_btn = icon_btn("list-remove-symbolic", "Remove Selected (Delete)");
@@ -1042,10 +1144,11 @@ unsafe fn build_playlist_sidebar() -> (
     let save_btn = icon_btn("document-save-symbolic", "Save Playlist (.m3u8)");
 
     for b in [add_btn, rem_btn, up_btn, dn_btn, sort_btn, rev_btn, clr_btn, save_btn] {
-        gtk_widget_add_css_class(b, cstr("ctrl-btn").as_ptr());
+        gtk_widget_add_css_class(b, cstr("playlist-toolbar-btn").as_ptr());
         gtk_box_append(toolbar as *mut GtkBox, b);
     }
-    gtk_box_append(panel as *mut GtkBox, toolbar);
+    gtk_scrolled_window_set_child(toolbar_scroll as *mut GtkScrolledWindow, toolbar);
+    gtk_box_append(panel as *mut GtkBox, toolbar_scroll);
 
     let scrolled = gtk_scrolled_window_new();
     gtk_widget_set_vexpand(scrolled, GTRUE);
@@ -1381,12 +1484,19 @@ unsafe extern "C" fn on_mpv_events_idle(_data: *mut c_void) -> GBoolean {
                     gtk_gl_area_queue_render(app.gl_area);
                     refresh_title_and_badge(app);
                     refresh_playlist_ui(app);
-                    update_inhibit(app, !app.player.borrow().get_flag("pause"));
+                    let paused = app.player.borrow().get_flag("pause");
+                    sync_play_icon(app, paused);
+                    update_inhibit(app, !paused);
 
                     // Check resume history
                     let target = app.current_target.borrow().clone();
                     if let Some((pos, _dur)) = app.store.borrow().resume_position_for(&target) {
-                        show_resume_banner(app, pos);
+                        if app.store.borrow().config.auto_resume {
+                            app.player.borrow().seek_absolute(pos);
+                            show_toast(app, &format!("Resumed at {}", format_time(pos)), false);
+                        } else {
+                            show_resume_banner(app, pos);
+                        }
                     } else {
                         hide_resume_banner(app);
                     }
@@ -1446,12 +1556,7 @@ unsafe fn handle_property_change(app: &Rc<AppState>, prop_id: u64, prop: &MpvEve
         PROP_PAUSE => {
             if prop.format == MPV_FORMAT_FLAG && !prop.data.is_null() {
                 let paused = *(prop.data as *const c_int) != 0;
-                let icon = if paused {
-                    "media-playback-start-symbolic"
-                } else {
-                    "media-playback-pause-symbolic"
-                };
-                gtk_button_set_icon_name(app.play_btn, cstr(icon).as_ptr());
+                sync_play_icon(app, paused);
                 update_inhibit(app, !paused && *app.has_media.borrow());
                 if paused {
                     save_current_progress(app);
@@ -2145,6 +2250,23 @@ unsafe fn populate_menu(popover: *mut GtkPopover, app: &Rc<AppState>) {
     gtk_box_append(b, mi_shot);
 
     gtk_box_append(b, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    gtk_box_append(b, menu_section_label("THEMES"));
+    let active_theme = app.store.borrow().config.theme.clone();
+    for t in THEMES {
+        let is_active = active_theme == t.id;
+        let label = if is_active {
+            format!("●  {}", t.name)
+        } else {
+            format!("    {}", t.name)
+        };
+        let mi_t = menu_item_btn(&label, is_active);
+        gtk_widget_set_tooltip_text(mi_t, cstr(t.description).as_ptr());
+        let tid = t.id;
+        connect_menu_action(mi_t, popover, move || with_app(|a| apply_theme(a, tid)));
+        gtk_box_append(b, mi_t);
+    }
+
+    gtk_box_append(b, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     gtk_box_append(b, menu_section_label("PLAYLIST & INFO"));
 
     let mi_save_pl = menu_item_btn("Save Playlist (.m3u8)…", false);
@@ -2168,6 +2290,10 @@ unsafe fn populate_menu(popover: *mut GtkPopover, app: &Rc<AppState>) {
     let mi_keys = menu_item_btn("Keyboard Shortcuts", false);
     connect_menu_action(mi_keys, popover, || with_app(|a| show_shortcuts_dialog(a)));
     gtk_box_append(b, mi_keys);
+
+    let mi_about = menu_item_btn("About LitePlay", false);
+    connect_menu_action(mi_about, popover, || with_app(|a| show_about_dialog(a)));
+    gtk_box_append(b, mi_about);
 
     let mi_quit = menu_item_btn("Quit   Q", false);
     connect_menu_action(mi_quit, popover, || {
@@ -2213,6 +2339,59 @@ unsafe fn connect_menu_action<F: Fn() + 'static>(
 
 unsafe extern "C" fn on_more_popover_show(_w: *mut GtkWidget, _data: *mut c_void) {
     with_app(|app| populate_menu(app.more_popover, app));
+}
+
+unsafe extern "C" fn on_themes_popover_show(_w: *mut GtkWidget, _data: *mut c_void) {
+    with_app(|app| populate_themes_popover(app.themes_popover, app));
+}
+
+unsafe fn populate_themes_popover(popover: *mut GtkPopover, app: &Rc<AppState>) {
+    let box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_size_request(box_, 280, -1);
+    let b = box_ as *mut GtkBox;
+
+    gtk_box_append(b, menu_section_label("THEMES"));
+    let active_theme = app.store.borrow().config.theme.clone();
+    for pair in THEMES.chunks(2) {
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+        gtk_box_set_homogeneous(row as *mut GtkBox, GTRUE);
+        for t in pair {
+            let is_active = active_theme == t.id;
+            let label = if is_active {
+                format!("● {}", t.name)
+            } else {
+                t.name.to_string()
+            };
+            let mi_t = menu_item_btn(&label, is_active);
+            let tid = t.id;
+            connect_menu_action(mi_t, popover, move || with_app(|a| apply_theme(a, tid)));
+            gtk_box_append(row as *mut GtkBox, mi_t);
+        }
+        gtk_box_append(b, row);
+    }
+
+    gtk_box_append(b, gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    gtk_box_append(b, menu_section_label("FONTS"));
+    let active_font = app.store.borrow().config.font.clone();
+    for pair in FONTS.chunks(2) {
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+        gtk_box_set_homogeneous(row as *mut GtkBox, GTRUE);
+        for f in pair {
+            let is_active = active_font == f.id;
+            let label = if is_active {
+                format!("● {}", f.name)
+            } else {
+                f.name.to_string()
+            };
+            let mi_f = menu_item_btn(&label, is_active);
+            let fid = f.id;
+            connect_menu_action(mi_f, popover, move || with_app(|a| apply_font(a, fid)));
+            gtk_box_append(row as *mut GtkBox, mi_f);
+        }
+        gtk_box_append(b, row);
+    }
+
+    gtk_popover_set_child(popover, box_);
 }
 
 unsafe extern "C" fn on_tracks_popover_show(_w: *mut GtkWidget, _data: *mut c_void) {
@@ -2529,6 +2708,10 @@ unsafe extern "C" fn on_open_stream_clicked(_b: *mut GtkButton, _d: *mut c_void)
 }
 unsafe extern "C" fn on_info_clicked(_b: *mut GtkButton, _d: *mut c_void) {
     with_app(|a| show_media_info_dialog(a));
+}
+
+unsafe extern "C" fn on_about_clicked(_b: *mut GtkButton, _d: *mut c_void) {
+    with_app(|a| show_about_dialog(a));
 }
 unsafe extern "C" fn on_save_playlist_clicked(_b: *mut GtkButton, _d: *mut c_void) {
     with_app(|a| show_save_playlist_dialog(a));
@@ -3214,5 +3397,172 @@ unsafe fn show_shortcuts_dialog(app: &Rc<AppState>) {
     );
     gtk_box_append(card as *mut GtkBox, ok);
     gtk_window_set_child(win, card);
+    gtk_window_present(win);
+}
+
+unsafe fn show_about_dialog(app: &Rc<AppState>) {
+    let win = gtk_window_new() as *mut GtkWindow;
+    gtk_window_set_title(win, cstr("About LitePlay").as_ptr());
+    gtk_window_set_transient_for(win, app.window);
+    gtk_window_set_modal(win, GTRUE);
+    gtk_window_set_default_size(win, 540, 560);
+    attach_esc_close(win);
+
+    let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
+
+    let title = gtk_label_new(cstr("LitePlay v4.7.0").as_ptr());
+    gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
+    gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
+    gtk_box_append(outer as *mut GtkBox, title);
+
+    let sub = gtk_label_new(
+        cstr("Lightweight, fast, bloat-free media player built in Rust with GTK4 and libmpv.")
+            .as_ptr(),
+    );
+    gtk_widget_add_css_class(sub, cstr("welcome-sub").as_ptr());
+    gtk_label_set_xalign(sub as *mut GtkLabel, 0.0);
+    gtk_box_append(outer as *mut GtkBox, sub);
+
+    let credit = gtk_label_new(cstr("احمد  —  Made with Love  🇵🇰").as_ptr());
+    gtk_widget_add_css_class(credit, cstr("resume-label").as_ptr());
+    gtk_label_set_xalign(credit as *mut GtkLabel, 0.0);
+    gtk_box_append(outer as *mut GtkBox, credit);
+
+    let repo_url = "https://github.com/Ahmad-Ali-AK/LitePlay";
+    let link = gtk_link_button_new_with_label(cstr(repo_url).as_ptr(), cstr(repo_url).as_ptr());
+    gtk_widget_set_halign(link, GTK_ALIGN_START);
+    gtk_box_append(outer as *mut GtkBox, link);
+
+    let details = [
+        ("Version", "4.7.0"),
+        ("Engine", "libmpv2 + GTK4 OpenGL (bundled codecs)"),
+        ("Appearance", "9 built-in themes & 5 fonts"),
+        ("License", "GPL-3.0-or-later"),
+    ];
+    for (k, v) in details {
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+        let kl = gtk_label_new(cstr(k).as_ptr());
+        gtk_widget_add_css_class(kl, cstr("info-key").as_ptr());
+        gtk_widget_set_size_request(kl, 90, -1);
+        gtk_label_set_xalign(kl as *mut GtkLabel, 0.0);
+
+        let vl = gtk_label_new(cstr(v).as_ptr());
+        gtk_widget_add_css_class(vl, cstr("info-val").as_ptr());
+        gtk_label_set_xalign(vl as *mut GtkLabel, 0.0);
+        gtk_widget_set_hexpand(vl, GTRUE);
+
+        gtk_box_append(row as *mut GtkBox, kl);
+        gtk_box_append(row as *mut GtkBox, vl);
+        gtk_box_append(outer as *mut GtkBox, row);
+    }
+
+    let auto_resume_chk =
+        gtk_check_button_new_with_label(cstr("Auto-resume last video when opening app").as_ptr());
+    gtk_check_button_set_active(
+        auto_resume_chk,
+        if app.store.borrow().config.auto_resume {
+            GTRUE
+        } else {
+            GFALSE
+        },
+    );
+    unsafe extern "C" fn on_auto_resume_toggled(btn: *mut GtkWidget, _d: *mut c_void) {
+        let active = gtk_check_button_get_active(btn) != 0;
+        with_app(|a| {
+            {
+                let mut st = a.store.borrow_mut();
+                st.config.auto_resume = active;
+                st.save_config();
+            }
+            show_toast(
+                a,
+                if active {
+                    "Auto-resume on startup: On"
+                } else {
+                    "Auto-resume on startup: Off"
+                },
+                false,
+            );
+        });
+    }
+    connect_signal(
+        auto_resume_chk,
+        "toggled",
+        std::mem::transmute(on_auto_resume_toggled as unsafe extern "C" fn(*mut GtkWidget, *mut c_void)),
+        ptr::null_mut(),
+    );
+    gtk_box_append(outer as *mut GtkBox, auto_resume_chk);
+
+    gtk_box_append(
+        outer as *mut GtkBox,
+        gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
+    );
+    gtk_box_append(outer as *mut GtkBox, menu_section_label("KEYBOARD SHORTCUTS"));
+
+    let scrolled = gtk_scrolled_window_new();
+    gtk_widget_set_vexpand(scrolled, GTRUE);
+    gtk_scrolled_window_set_policy(
+        scrolled as *mut GtkScrolledWindow,
+        GTK_POLICY_NEVER,
+        GTK_POLICY_AUTOMATIC,
+    );
+    let sc_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    let shortcuts = [
+        ("Space", "Play or Pause current media"),
+        ("F / F11 / Double-click", "Toggle Fullscreen mode"),
+        ("Esc", "Exit Fullscreen / close dialogs"),
+        ("← / →", "Seek backward / forward 5 seconds (Shift: 1s, Ctrl: 60s)"),
+        ("↑ / ↓ / Scroll wheel", "Adjust volume ±5% (boost up to 150%)"),
+        ("M", "Mute / Unmute audio"),
+        ("[ / ] / Backspace", "Decrease / Increase / Reset playback speed (1.0x)"),
+        (". / ,", "Step one frame forward / backward"),
+        ("S", "Save PNG screenshot to ~/Pictures"),
+        ("V / C", "Toggle subtitles visibility / Cycle subtitle track"),
+        ("B", "Cycle embedded audio track"),
+        ("J / K", "Adjust audio delay ±100 ms"),
+        ("G / H", "Adjust subtitle delay ±100 ms"),
+        ("L", "Set A point / B point / Clear A-B loop"),
+        ("R / Z", "Cycle repeat mode (Off/All/One) / Toggle shuffle"),
+        ("N / Shift+P", "Play next / previous item in playlist"),
+        ("P / Ctrl+L", "Show / hide collapsible playlist sidebar"),
+        ("Ctrl+O / Ctrl+Shift+O", "Open media file(s) / Open folder recursively"),
+        ("Ctrl+N", "Open HTTP/HTTPS/RTSP/HLS/UDP network stream"),
+        ("I", "Show detailed Media Info"),
+        ("Q / Ctrl+Q", "Quit LitePlay (saves progress & settings)"),
+    ];
+    for (key, desc) in shortcuts {
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        let k = gtk_label_new(cstr(key).as_ptr());
+        gtk_widget_add_css_class(k, cstr("shortcut-key").as_ptr());
+        gtk_widget_set_size_request(k, 165, -1);
+        gtk_label_set_xalign(k as *mut GtkLabel, 0.5);
+
+        let d = gtk_label_new(cstr(desc).as_ptr());
+        gtk_label_set_xalign(d as *mut GtkLabel, 0.0);
+        gtk_widget_set_hexpand(d, GTRUE);
+
+        gtk_box_append(row as *mut GtkBox, k);
+        gtk_box_append(row as *mut GtkBox, d);
+        gtk_box_append(sc_box as *mut GtkBox, row);
+    }
+    gtk_scrolled_window_set_child(scrolled as *mut GtkScrolledWindow, sc_box);
+    gtk_box_append(outer as *mut GtkBox, scrolled);
+
+    let ok = gtk_button_new_with_label(cstr("Close").as_ptr());
+    gtk_widget_add_css_class(ok, cstr("accent-btn").as_ptr());
+    gtk_widget_set_halign(ok, GTK_ALIGN_END);
+    gtk_widget_set_margin_top(ok, 6);
+    unsafe extern "C" fn on_ok(_b: *mut GtkButton, data: *mut c_void) {
+        gtk_window_destroy(data as *mut GtkWindow);
+    }
+    connect_signal(
+        ok,
+        "clicked",
+        std::mem::transmute(on_ok as unsafe extern "C" fn(*mut GtkButton, *mut c_void)),
+        win as *mut c_void,
+    );
+    gtk_box_append(outer as *mut GtkBox, ok);
+    gtk_window_set_child(win, outer);
     gtk_window_present(win);
 }

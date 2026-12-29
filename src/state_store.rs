@@ -18,6 +18,9 @@ pub struct AppConfig {
     pub playlist_open: bool,
     pub win_width: i32,
     pub win_height: i32,
+    pub theme: String,
+    pub font: String,
+    pub auto_resume: bool,
 }
 
 impl Default for AppConfig {
@@ -32,6 +35,9 @@ impl Default for AppConfig {
             playlist_open: false,
             win_width: 1120,
             win_height: 670,
+            theme: "obsidian".to_string(),
+            font: "default".to_string(),
+            auto_resume: false,
         }
     }
 }
@@ -86,7 +92,10 @@ impl StateStore {
              show_remaining={}\n\
              playlist_open={}\n\
              win_width={}\n\
-             win_height={}\n",
+             win_height={}\n\
+             theme={}\n\
+             font={}\n\
+             auto_resume={}\n",
             self.config.volume.clamp(0.0, 150.0),
             self.config.muted,
             self.config.hwdec,
@@ -96,6 +105,9 @@ impl StateStore {
             self.config.playlist_open,
             self.config.win_width.clamp(560, 7680),
             self.config.win_height.clamp(360, 4320),
+            self.config.theme,
+            self.config.font,
+            self.config.auto_resume,
         );
         let _ = atomic_write(&self.config_path, &content);
     }
@@ -236,6 +248,17 @@ fn load_config(path: &Path) -> AppConfig {
                     cfg.win_height = n.clamp(360, 4320);
                 }
             }
+            "theme" => {
+                if !val.is_empty() {
+                    cfg.theme = val.to_string();
+                }
+            }
+            "font" => {
+                if !val.is_empty() {
+                    cfg.font = val.to_string();
+                }
+            }
+            "auto_resume" => cfg.auto_resume = val == "true",
             _ => {}
         }
     }

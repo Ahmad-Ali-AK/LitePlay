@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 #![allow(non_snake_case, dead_code)]
 
-//! LitePlay for Windows (v1.2.0)
+//! LitePlay for Windows (v4.7.0)
 //! Built in pure Rust + native Win32 API + dynamic libmpv (zero external crates).
 //! Created by Ahmed — Made with ❤️ in 🇵🇰 Pakistan
 //! https://github.com/Ahmad-Ali-AK/LitePlay-/
@@ -10,7 +10,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
 use std::ptr;
 
-const GITHUB_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay-/";
+const GITHUB_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay";
 const RELEASES_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay-/releases";
 
 // ============================================================
@@ -261,7 +261,7 @@ extern "system" {
 }
 
 // ============================================================
-// Themes (matching Linux & Android LitePlay)
+// Themes (matching Linux LitePlay)
 // ============================================================
 
 struct Theme {
@@ -272,11 +272,15 @@ struct Theme {
 }
 
 const THEMES: &[Theme] = &[
-    Theme { name: "Pure Black (OLED)",  bg: rgb(0, 0, 0),      surface: rgb(0, 0, 0),      text: rgb(229, 231, 235) },
-    Theme { name: "Midnight (Default)", bg: rgb(15, 16, 20),   surface: rgb(22, 23, 29),   text: rgb(233, 236, 242) },
-    Theme { name: "Pakistan Emerald",   bg: rgb(8, 18, 12),    surface: rgb(13, 28, 19),   text: rgb(232, 245, 236) },
-    Theme { name: "Ocean Blue",         bg: rgb(11, 16, 23),   surface: rgb(18, 25, 35),   text: rgb(230, 238, 248) },
-    Theme { name: "Daylight",           bg: rgb(243, 244, 247), surface: rgb(255, 255, 255), text: rgb(29, 34, 44) },
+    Theme { name: "Black Obsidian",    bg: rgb(0, 0, 0),      surface: rgb(10, 10, 12),   text: rgb(240, 242, 245) },
+    Theme { name: "Chinar Frost",      bg: rgb(238, 242, 246), surface: rgb(248, 250, 252), text: rgb(24, 33, 47) },
+    Theme { name: "Granite Autumn",    bg: rgb(22, 25, 30),   surface: rgb(31, 35, 42),   text: rgb(233, 237, 242) },
+    Theme { name: "Kumrat Pine",       bg: rgb(11, 21, 17),   surface: rgb(17, 32, 26),   text: rgb(227, 240, 235) },
+    Theme { name: "Makran Ochre",      bg: rgb(27, 18, 15),   surface: rgb(38, 26, 21),   text: rgb(243, 231, 222) },
+    Theme { name: "Quds Olive",        bg: rgb(20, 23, 18),   surface: rgb(30, 34, 26),   text: rgb(236, 232, 218) },
+    Theme { name: "Isfahan Turquoise", bg: rgb(11, 23, 34),   surface: rgb(18, 35, 51),   text: rgb(232, 242, 247) },
+    Theme { name: "Diriyah Gold",      bg: rgb(24, 19, 13),   surface: rgb(35, 28, 19),   text: rgb(244, 236, 220) },
+    Theme { name: "Anatolian Crimson", bg: rgb(19, 21, 26),   surface: rgb(28, 32, 40),   text: rgb(238, 240, 244) },
 ];
 
 // ============================================================
@@ -477,11 +481,16 @@ unsafe fn open_url(hwnd: HWND, url: &str) {
 
 unsafe fn show_about(hwnd: HWND) {
     let text = format!(
-        "LitePlay v1.3.0 for Windows\r\n\
+        "LitePlay v4.7.0 for Windows\r\n\
          Fast, battery-friendly, bloat-free media player (Rust + Win32 + libmpv)\r\n\r\n\
-         Created by Ahmed\r\n\
-         Made with Love in Pakistan\r\n\r\n\
+         احمد — Made with Love 🇵🇰\r\n\r\n\
          GitHub: {GITHUB_URL}\r\n\r\n\
+         Shortcuts:\r\n\
+         Space: Play/Pause | F/F11: Fullscreen | Esc: Exit\r\n\
+         Left/Right: Seek ±5s | Up/Down: Volume ±5% | M: Mute\r\n\
+         [ / ] / BS: Speed | . / ,: Frame Step | S: Screenshot\r\n\
+         V / C / B: Subtitles & Audio | L: A-B Loop | P: Playlist\r\n\
+         Ctrl+O: Open File(s) | Q: Quit\r\n\r\n\
          Open GitHub page now?"
     );
     let t = c_bytes(&text);
@@ -852,7 +861,7 @@ fn main() {
         let hwnd = CreateWindowExA(
             0,
             cls.as_ptr(),
-            c_bytes("LitePlay v1.3.0").as_ptr(),
+            c_bytes("LitePlay v4.7.0").as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

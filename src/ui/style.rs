@@ -329,7 +329,7 @@ scale.vol-scale slider {
 }
 
 .playlist-header {
-    padding: 8px 10px 6px 10px;
+    padding: 6px 8px 4px 8px;
     border-bottom: 1px solid #22252f;
 }
 
@@ -437,6 +437,354 @@ popover > contents {
 
 paned > separator {
     background: #242630;
-    min-width: 2px;
+    min-width: 5px;
+    transition: background 120ms ease;
+}
+
+paned > separator:hover {
+    background: #ff7a1a;
+}
+
+.playlist-toolbar-btn {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: #dfe3eb;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 2px 4px;
+}
+
+.playlist-toolbar-btn:hover {
+    background: #282b37;
+    color: #ffffff;
 }
 "#;
+
+pub struct Theme {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub bg: &'static str,
+    pub surface: &'static str,
+    pub panel: &'static str,
+    pub border: &'static str,
+    pub hover: &'static str,
+    pub text: &'static str,
+    pub muted: &'static str,
+    pub accent: &'static str,
+    pub accent_fg: &'static str,
+    pub accent_soft: &'static str,
+}
+
+pub const THEMES: &[Theme] = &[
+    Theme {
+        id: "obsidian",
+        name: "Black Obsidian",
+        description: "Pure OLED/charcoal black with crisp silver-white accents",
+        bg: "#000000",
+        surface: "#0a0a0c",
+        panel: "#060608",
+        border: "#1f2126",
+        hover: "#181a20",
+        text: "#f0f2f5",
+        muted: "#9ca3af",
+        accent: "#e5e7eb",
+        accent_fg: "#0a0a0c",
+        accent_soft: "rgba(229, 231, 235, 0.16)",
+    },
+    Theme {
+        id: "chinar-frost",
+        name: "Chinar Frost",
+        description: "Icy white winter slate paired with deep chinar crimson",
+        bg: "#eef2f6",
+        surface: "#f8fafc",
+        panel: "#e6ecf2",
+        border: "#cbd5e1",
+        hover: "#dce4ee",
+        text: "#18212f",
+        muted: "#526074",
+        accent: "#b81d38",
+        accent_fg: "#ffffff",
+        accent_soft: "rgba(184, 29, 56, 0.15)",
+    },
+    Theme {
+        id: "granite-autumn",
+        name: "Granite Autumn",
+        description: "Cool granite grey with golden poplar and rust accents",
+        bg: "#16191e",
+        surface: "#1f232a",
+        panel: "#1a1e24",
+        border: "#2f3540",
+        hover: "#2a303a",
+        text: "#e9edf2",
+        muted: "#98a2b3",
+        accent: "#d98a2b",
+        accent_fg: "#16191e",
+        accent_soft: "rgba(217, 138, 43, 0.22)",
+    },
+    Theme {
+        id: "kumrat-pine",
+        name: "Kumrat Pine",
+        description: "Deep deodar forest green with soft glacial-mist highlights",
+        bg: "#0b1511",
+        surface: "#11201a",
+        panel: "#0e1a15",
+        border: "#1f372d",
+        hover: "#192d25",
+        text: "#e3f0eb",
+        muted: "#8fb3a5",
+        accent: "#6ec4a7",
+        accent_fg: "#0b1511",
+        accent_soft: "rgba(110, 196, 167, 0.20)",
+    },
+    Theme {
+        id: "makran-ochre",
+        name: "Makran Ochre",
+        description: "Sun-baked terracotta/sandstone with coastal twilight teal",
+        bg: "#1b120f",
+        surface: "#261a15",
+        panel: "#201511",
+        border: "#3d2a22",
+        hover: "#33221c",
+        text: "#f3e7de",
+        muted: "#b89f90",
+        accent: "#2d9d9a",
+        accent_fg: "#ffffff",
+        accent_soft: "rgba(45, 157, 154, 0.22)",
+    },
+    Theme {
+        id: "quds-olive",
+        name: "Quds Olive",
+        description: "Olive leaf green, warm limestone, charcoal, and poppy crimson",
+        bg: "#141712",
+        surface: "#1e221a",
+        panel: "#191c16",
+        border: "#31372a",
+        hover: "#272d21",
+        text: "#ece8da",
+        muted: "#a4aa96",
+        accent: "#7d944d",
+        accent_fg: "#ffffff",
+        accent_soft: "rgba(200, 50, 50, 0.20)",
+    },
+    Theme {
+        id: "isfahan-turquoise",
+        name: "Isfahan Turquoise",
+        description: "Glazed turquoise/cobalt tile with subtle saffron-gold warmth",
+        bg: "#0b1722",
+        surface: "#122333",
+        panel: "#0e1d2b",
+        border: "#1f3a52",
+        hover: "#183044",
+        text: "#e8f2f7",
+        muted: "#8ab0c4",
+        accent: "#1bb3b8",
+        accent_fg: "#07131a",
+        accent_soft: "rgba(27, 179, 184, 0.22)",
+    },
+    Theme {
+        id: "diriyah-gold",
+        name: "Diriyah Gold",
+        description: "Warm mud-brick sandstone & gold",
+        bg: "#18130d",
+        surface: "#231c13",
+        panel: "#1d1710",
+        border: "#3c3020",
+        hover: "#302619",
+        text: "#f4ecdc",
+        muted: "#b5a489",
+        accent: "#d4a24c",
+        accent_fg: "#18130d",
+        accent_soft: "rgba(212, 162, 76, 0.22)",
+    },
+    Theme {
+        id: "anatolian-crimson",
+        name: "Anatolian Crimson",
+        description: "Flag crimson & slate",
+        bg: "#13151a",
+        surface: "#1c2028",
+        panel: "#171a21",
+        border: "#2f3442",
+        hover: "#262b36",
+        text: "#eef0f4",
+        muted: "#9aa2b3",
+        accent: "#d62839",
+        accent_fg: "#ffffff",
+        accent_soft: "rgba(214, 40, 57, 0.22)",
+    },
+];
+
+pub struct FontPreset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub family: &'static str,
+}
+
+pub const FONTS: &[FontPreset] = &[
+    FontPreset {
+        id: "default",
+        name: "System Sans",
+        family: "\"Noto Sans\", \"Ubuntu\", \"Segoe UI\", sans-serif",
+    },
+    FontPreset {
+        id: "dejavu",
+        name: "DejaVu Sans",
+        family: "\"DejaVu Sans\", \"Liberation Sans\", sans-serif",
+    },
+    FontPreset {
+        id: "liberation",
+        name: "Liberation Sans",
+        family: "\"Liberation Sans\", \"Arial\", sans-serif",
+    },
+    FontPreset {
+        id: "serif",
+        name: "Editorial Serif",
+        family: "\"Liberation Serif\", \"Noto Serif\", \"Georgia\", serif",
+    },
+    FontPreset {
+        id: "mono",
+        name: "Noto Mono",
+        family: "\"Noto Mono\", \"DejaVu Sans Mono\", monospace",
+    },
+];
+
+pub fn find_font(id: &str) -> &'static FontPreset {
+    FONTS
+        .iter()
+        .find(|f| f.id == id)
+        .unwrap_or(&FONTS[0])
+}
+
+pub fn find_theme(id: &str) -> &'static Theme {
+    THEMES
+        .iter()
+        .find(|t| t.id == id)
+        .unwrap_or(&THEMES[0])
+}
+
+pub fn build_theme_css(t: &Theme, f: &FontPreset) -> String {
+    format!(
+        r#"
+window, window.background {{
+    background-color: {bg};
+    color: {text};
+    font-family: {font_family};
+}}
+headerbar {{
+    background: {surface};
+    border-bottom: 1px solid {border};
+    color: {text};
+}}
+headerbar button {{
+    color: {text};
+}}
+headerbar button:hover {{
+    background: {hover};
+    color: {text};
+}}
+headerbar button:checked {{
+    background: {accent_soft};
+    color: {accent};
+}}
+.header-title, .playlist-title, .resume-label, .welcome-title, .info-val {{
+    color: {text};
+}}
+.welcome-sub, .info-key, .time-label, .vol-label, .time-btn, .menu-section, .recent-header {{
+    color: {muted};
+}}
+.media-badge {{
+    color: {accent};
+    background: {accent_soft};
+    border-color: {accent};
+}}
+.welcome-box, .resume-banner, .dialog-card, popover > contents {{
+    background: {surface};
+    border-color: {border};
+    color: {text};
+}}
+.recent-chip, .ghost-btn, .ghost-btn-sm, .pill-btn, entry.playlist-search {{
+    background: {panel};
+    border-color: {border};
+    color: {text};
+}}
+.recent-chip:hover, .ghost-btn:hover, .ghost-btn-sm:hover, .pill-btn:hover {{
+    background: {hover};
+    border-color: {accent};
+    color: {text};
+}}
+.control-bar {{
+    background: {surface};
+    border-top: 1px solid {border};
+}}
+.ctrl-btn, .playlist-toolbar-btn, .menu-item {{
+    color: {text};
+}}
+.ctrl-btn:hover, .playlist-toolbar-btn:hover, .menu-item:hover {{
+    background: {hover};
+    color: {text};
+}}
+.ctrl-btn:checked, .ctrl-active, .pill-btn-active, .menu-item-active, .playlist-row-active {{
+    background: {accent_soft};
+    color: {accent};
+    border-color: {accent};
+}}
+.play-btn, .accent-btn, .accent-btn-sm {{
+    background: {accent};
+    color: {accent_fg};
+}}
+.play-btn:hover, .accent-btn:hover, .accent-btn-sm:hover {{
+    background: {accent};
+    opacity: 0.9;
+}}
+scale.seek-scale highlight, scale.vol-scale highlight {{
+    background: {accent};
+}}
+scale.seek-scale slider {{
+    border-color: {accent};
+}}
+scale.seek-scale trough, scale.vol-scale trough {{
+    background: {border};
+}}
+.playlist-panel {{
+    background: {panel};
+    border-left: 1px solid {border};
+}}
+.playlist-header {{
+    border-bottom: 1px solid {border};
+}}
+.playlist-list row {{
+    color: {text};
+}}
+.playlist-list row:hover {{
+    background: {hover};
+}}
+.playlist-list row:selected {{
+    background: {accent_soft};
+    color: {text};
+}}
+.shortcut-key {{
+    background: {hover};
+    border-color: {border};
+    color: {accent};
+}}
+paned > separator {{
+    background: {border};
+}}
+paned > separator:hover {{
+    background: {accent};
+}}
+"#,
+        bg = t.bg,
+        surface = t.surface,
+        panel = t.panel,
+        border = t.border,
+        hover = t.hover,
+        text = t.text,
+        muted = t.muted,
+        accent = t.accent,
+        accent_fg = t.accent_fg,
+        accent_soft = t.accent_soft,
+        font_family = f.family,
+    )
+}

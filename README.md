@@ -1,4 +1,4 @@
-# LitePlay v4.1
+# LitePlay v4.7
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
 
@@ -8,6 +8,7 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 - **No duplicate bundled codecs** — uses system `libmpv2` / FFmpeg with hardware decoding (`hwdec=auto-safe`)
 - **Removed bloat** — no telemetry, no update checks, no cloud feeds, no Lua extensions, no heavy skins engine, no transcoding wizard, no web server, no DLNA/UPnP/podcast directories
 - **Snappy & tiny footprint** — `opt-level = 3` LTO stripped release binary with zero-allocation URL, extension, and natural-sort paths, plus compact native installers for Linux and Windows
+
 
 ## Features
 
@@ -19,16 +20,19 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 - **Playlists & streams**: Collapsible sidebar, multi-file open, recursive folder scan with natural sort, drag-and-drop, `.m3u` / `.m3u8` load & save, repeat (Off / All / One), shuffle, HTTP/HTTPS/RTSP/HLS/UDP network streams
 - **Desktop integration**: Native `.desktop` launcher (Linux), MIME associations, vector icon, CLI arguments (`liteplay file1.mp4 ...`), idle/screensaver inhibit during playback
 
+
+#Themes
+
 ## Installing the `.deb`
 
 ```bash
-sudo apt install ./liteplay_4.1.0_amd64.deb
+sudo apt install ./liteplay_4.7.0_amd64.deb
 ```
 
 Or with `dpkg`:
 
 ```bash
-sudo dpkg -i liteplay_4.1.0_amd64.deb
+sudo dpkg -i liteplay_4.7.0_amd64.deb
 sudo apt -f install
 ```
 
