@@ -1,4 +1,4 @@
-# LitePlay v4.8
+# LitePlay v4.8.3
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
 
