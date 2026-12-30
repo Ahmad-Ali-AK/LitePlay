@@ -131,6 +131,7 @@ struct AppState {
     duration: RefCell<f64>,
     position: RefCell<f64>,
     has_media: RefCell<bool>,
+    stopped_by_user: RefCell<bool>,
     current_target: RefCell<String>,
     last_media_title: RefCell<String>,
     pending_resume_pos: RefCell<Option<f64>>,
@@ -398,6 +399,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
         duration: RefCell::new(0.0),
         position: RefCell::new(0.0),
         has_media: RefCell::new(false),
+        stopped_by_user: RefCell::new(false),
         current_target: RefCell::new(String::new()),
         last_media_title: RefCell::new(String::new()),
         pending_resume_pos: RefCell::new(None),
@@ -1238,6 +1240,9 @@ unsafe fn build_control_bar(
         cfg.repeat.icon_name(),
         &format!("Repeat: {} (R)", cfg.repeat.label()),
     );
+    if cfg.repeat != RepeatMode::Off {
+        gtk_widget_add_css_class(repeat_btn, cstr("ctrl-active").as_ptr());
+    }
     let shuffle_btn = gtk_toggle_button_new();
     gtk_button_set_icon_name(
         shuffle_btn as *mut GtkButton,
@@ -1482,6 +1487,7 @@ unsafe extern "C" fn on_mpv_events_idle(_data: *mut c_void) -> GBoolean {
                 }
                 MPV_EVENT_FILE_LOADED => {
                     *app.has_media.borrow_mut() = true;
+                    *app.stopped_by_user.borrow_mut() = false;
                     LAST_MOTION_MS.store(now_ms(), Ordering::Relaxed);
                     gtk_widget_set_visible(app.welcome_box, GFALSE);
                     gtk_gl_area_queue_render(app.gl_area);
@@ -1691,8 +1697,12 @@ unsafe fn handle_property_change(app: &Rc<AppState>, prop_id: u64, prop: &MpvEve
                     *app.duration.borrow_mut() = 0.0;
                     *app.current_target.borrow_mut() = String::new();
                     hide_resume_banner(app);
-                    refresh_recent_chips(app);
-                    gtk_widget_set_visible(app.welcome_box, GTRUE);
+                    if !*app.stopped_by_user.borrow() {
+                        refresh_recent_chips(app);
+                        gtk_widget_set_visible(app.welcome_box, GTRUE);
+                    } else {
+                        gtk_widget_set_visible(app.welcome_box, GFALSE);
+                    }
                     gtk_widget_set_visible(app.header_badge_label as *mut GtkWidget, GFALSE);
                     gtk_label_set_text(app.header_title_label, cstr("LitePlay").as_ptr());
                     gtk_button_set_icon_name(
@@ -1706,6 +1716,30 @@ unsafe fn handle_property_change(app: &Rc<AppState>, prop_id: u64, prop: &MpvEve
                     }
                     update_time_labels(app);
                     update_inhibit(app, false);
+                }
+            }
+        }
+        PROP_EOF_REACHED => {
+            if prop.format == MPV_FORMAT_FLAG && !prop.data.is_null() {
+                let eof = *(prop.data as *const c_int) != 0;
+                if eof && *app.has_media.borrow() {
+                    save_current_progress(app);
+                    let repeat_mode = app.playlist.borrow().repeat;
+                    if repeat_mode == RepeatMode::One {
+                        app.player.borrow().seek_absolute(0.0);
+                        app.player.borrow().set_flag("pause", false);
+                    } else {
+                        let next_target = {
+                            let mut pl = app.playlist.borrow_mut();
+                            pl.next_on_eof()
+                                .and_then(|i| pl.items.get(i).map(|item| item.target.clone()))
+                        };
+                        if let Some(target) = next_target {
+                            *app.current_target.borrow_mut() = target.clone();
+                            app.player.borrow().load_file(&target);
+                            refresh_playlist_ui(app);
+                        }
+                    }
                 }
             }
         }
@@ -2746,6 +2780,9 @@ unsafe extern "C" fn on_fwd10_clicked(_b: *mut GtkButton, _d: *mut c_void) {
 }
 unsafe extern "C" fn on_stop_clicked(_b: *mut GtkButton, _d: *mut c_void) {
     with_app(|app| {
+        *app.stopped_by_user.borrow_mut() = true;
+        hide_resume_banner(app);
+        gtk_widget_set_visible(app.welcome_box, GFALSE);
         save_current_progress(app);
         app.store.borrow().save_history();
         app.player.borrow().stop();
@@ -2792,7 +2829,23 @@ unsafe extern "C" fn on_repeat_clicked(_b: *mut GtkButton, _d: *mut c_void) {
             pl.repeat = pl.repeat.next();
             pl.repeat
         };
+        {
+            let mut st = app.store.borrow_mut();
+            st.config.repeat = mode;
+            st.save_config();
+        }
         gtk_button_set_icon_name(app.repeat_btn, cstr(mode.icon_name()).as_ptr());
+        if mode == RepeatMode::Off {
+            gtk_widget_remove_css_class(
+                app.repeat_btn as *mut GtkWidget,
+                cstr("ctrl-active").as_ptr(),
+            );
+        } else {
+            gtk_widget_add_css_class(
+                app.repeat_btn as *mut GtkWidget,
+                cstr("ctrl-active").as_ptr(),
+            );
+        }
         gtk_widget_set_tooltip_text(
             app.repeat_btn as *mut GtkWidget,
             cstr(&format!("Repeat: {} (R)", mode.label())).as_ptr(),
@@ -2804,6 +2857,11 @@ unsafe extern "C" fn on_shuffle_toggled(btn: *mut GtkToggleButton, _d: *mut c_vo
     with_app(|app| {
         let on = gtk_toggle_button_get_active(btn) != 0;
         app.playlist.borrow_mut().shuffle = on;
+        {
+            let mut st = app.store.borrow_mut();
+            st.config.shuffle = on;
+            st.save_config();
+        }
         show_toast(app, if on { "Shuffle: On" } else { "Shuffle: Off" }, false);
     });
 }
@@ -3430,7 +3488,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
 
-    let title = gtk_label_new(cstr("LitePlay v4.8.3").as_ptr());
+    let title = gtk_label_new(cstr("LitePlay v4.9.1").as_ptr());
     gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
     gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
     gtk_box_append(outer as *mut GtkBox, title);
@@ -3454,7 +3512,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     gtk_box_append(outer as *mut GtkBox, link);
 
     let details = [
-        ("Version", "4.8.3"),
+        ("Version", "4.9.1"),
         ("Engine", "libmpv2 + GTK4 OpenGL (bundled codecs)"),
         ("Appearance", "9 built-in themes & 5 fonts"),
         ("License", "GPL-3.0-or-later"),

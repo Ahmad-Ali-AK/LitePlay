@@ -1,0 +1,9 @@
+cargo:rustc-link-lib=dylib=gtk-4
+cargo:rustc-link-lib=dylib=glib-2.0
+cargo:rustc-link-lib=dylib=gobject-2.0
+cargo:rustc-link-lib=dylib=gio-2.0
+cargo:rustc-link-lib=dylib=mpv
+cargo:rustc-link-lib=dylib=EGL
+cargo:rustc-link-lib=dylib=GLX
+cargo:rustc-link-search=native=/home/ahmed/Downloads/GitHub/LitePlay/target/release/build/liteplay/69c2c001300c1260/out/link_libs
+cargo:rerun-if-changed=build.rs

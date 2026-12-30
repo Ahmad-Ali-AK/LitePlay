@@ -1,0 +1,1 @@
+{"rustc":18191788662026315183,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[16375230856056352931,"build_script_build",false,8540753578027503630]],"local":[{"RerunIfChanged":{"output":"release/build/liteplay/69c2c001300c1260/run/stdout","paths":["build.rs"]}}],"rustflags":[],"config":0,"compile_kind":0}

@@ -24,6 +24,7 @@ pub const PROP_HEIGHT: u64 = 14;
 pub const PROP_HWDEC_CURRENT: u64 = 15;
 pub const PROP_AB_LOOP_A: u64 = 16;
 pub const PROP_AB_LOOP_B: u64 = 17;
+pub const PROP_EOF_REACHED: u64 = 18;
 
 #[derive(Debug, Clone)]
 pub struct MediaInfo {
@@ -136,6 +137,7 @@ impl MpvPlayer {
             obs(PROP_HWDEC_CURRENT, "hwdec-current", MPV_FORMAT_STRING);
             obs(PROP_AB_LOOP_A, "ab-loop-a", MPV_FORMAT_DOUBLE);
             obs(PROP_AB_LOOP_B, "ab-loop-b", MPV_FORMAT_DOUBLE);
+            obs(PROP_EOF_REACHED, "eof-reached", MPV_FORMAT_FLAG);
 
             Ok(Self {
                 handle,

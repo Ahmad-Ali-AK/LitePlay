@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.9.1] - 2026-12-30
+
+### Fixed
+- **Stop Button**: Clicking Stop now cleanly stops playback without popping up the welcome overlay or any banner.
+- **Playlist Auto-Next & Repeat One**: Observed `libmpv` `eof-reached` property (since `keep-open=yes` suppresses `MPV_EVENT_END_FILE` on natural EOF) so playlist items automatically advance to the next video when finished and **Repeat One** restarts cleanly.
+- **Shuffle & Repeat (Linux + Windows)**: Persisted `repeat` and `shuffle` states in `config.ini` on Linux with active highlight styling, and implemented **Repeat (Off/All/One)**, **Shuffle**, and **auto-next on EOF** in the Windows frontend (`R` / `Z` hotkeys, menu items, and control bar buttons).
+
+### Changed
+- **Release Builds (`.deb`, `.AppImage`, `.exe` — no Windows `.zip`)**: Updated `.github/workflows/release.yml` and build scripts to output both **non-bundled** and **bundled-codecs** variants for all three formats (`liteplay_<ver>_amd64.deb`, `liteplay_<ver>_with-codecs_amd64.deb`, `LitePlay-<ver>-x86_64.AppImage`, `LitePlay-<ver>-with-codecs-x86_64.AppImage`, `LitePlay-<ver>-x64.exe`, `LitePlay-<ver>-with-codecs-x64.exe`).
+- Bumped all Linux and Windows targets to `v4.9.1`.
+
 ## [4.8.3] - 2026-12-29
 
 ### Fixed

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="liteplay"
-VERSION="4.8.3"
+VERSION="4.9.1"
 WITH_CODECS="${WITH_CODECS:-0}"
 ARCH="$(dpkg --print-architecture)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -118,7 +118,7 @@ chmod 0755 "$PKG_DIR/DEBIAN/postrm"
 chmod 0755 "$PKG_DIR/DEBIAN"
 find "$PKG_DIR/usr" -type d -exec chmod 0755 {} +
 chmod 0755 "$PKG_DIR"
-dpkg-deb --root-owner-group --build "$PKG_DIR" "$OUT_DEB"
+dpkg-deb -Zgzip --root-owner-group --build "$PKG_DIR" "$OUT_DEB"
 
 echo "Built package: $OUT_DEB"
 ls -lh "$OUT_DEB" "$BIN_PATH"

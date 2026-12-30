@@ -33,7 +33,7 @@ jobs:
             libmpv2 \
             pkg-config \
             dpkg-dev \
-            zip \
+            p7zip-full \
             mingw-w64
 
       - name: Cache Rust dependencies
@@ -73,22 +73,23 @@ jobs:
           chmod 0755 target/AppDir-codecs/AppRun
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/appimagetool target/AppDir-codecs "LitePlay-${VER}-with-codecs-x86_64.AppImage"
 
-      - name: Build Windows x64 executable & portable ZIP
+      - name: Build Windows x64 executables (non-bundled + with-codecs, no zip)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           cargo build --release --manifest-path windows/Cargo.toml --target x86_64-pc-windows-gnu
-          EXE="windows/target/x86_64-pc-windows-gnu/release/liteplay.exe"
-          cp "$EXE" ./liteplay.exe
-          STAGE="windows/target/portable/LitePlay-${VER}-win64"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE"
-          cp "$EXE" "$STAGE/liteplay.exe"
-          cp assets/liteplay.svg "$STAGE/liteplay.svg"
-          (cd windows/target/portable && zip -q -r "../../../liteplay-${VER}-windows-x64.zip" "LitePlay-${VER}-win64")
+          cp windows/target/x86_64-pc-windows-gnu/release/liteplay.exe "LitePlay-${VER}-x64.exe"
 
-      - name: Package binary tarball
-        run: |
-          tar -czf "liteplay-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz" -C target/release liteplay
+          DLL_URL="$(curl -fsSL https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest \
+            | grep -oE 'https://[^"]+mpv-dev-x86_64-[^"]+\.7z' | head -n 1)"
+          if [ -n "$DLL_URL" ]; then
+            curl -fsSL -L -o /tmp/mpv-dev.7z "$DLL_URL"
+            7z x -y -o/tmp/mpv-dev /tmp/mpv-dev.7z >/dev/null
+            DLL_PATH="$(find /tmp/mpv-dev -name 'libmpv-2.dll' | head -n 1)"
+            if [ -n "$DLL_PATH" ]; then
+              LITEPLAY_LIBMPV_DLL="$DLL_PATH" cargo build --release --manifest-path windows/Cargo.toml --target x86_64-pc-windows-gnu --features bundled-codecs
+              cp windows/target/x86_64-pc-windows-gnu/release/liteplay.exe "LitePlay-${VER}-with-codecs-x64.exe"
+            fi
+          fi
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
@@ -96,9 +97,7 @@ jobs:
           subject-path: |
             *.deb
             *.AppImage
-            *.zip
-            *.tar.gz
-            liteplay.exe
+            *.exe
 
       - name: Create GitHub Release and upload files
         uses: softprops/action-gh-release@v2
@@ -106,6 +105,4 @@ jobs:
           files: |
             *.deb
             *.AppImage
-            *.zip
-            *.tar.gz
-            liteplay.exe
+            *.exe

@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 #![allow(non_snake_case, dead_code)]
 
-//! LitePlay for Windows (v4.8.3)
+//! LitePlay for Windows (v4.9.1)
 //! Built in pure Rust + native Win32 API + dynamic libmpv (zero external crates).
 //! Created by Ahmed — Made with ❤️ in 🇵🇰 Pakistan
 //! https://github.com/Ahmad-Ali-AK/LitePlay-/
@@ -115,6 +115,8 @@ const ID_PLAY_PLAYLIST: usize = 2009;
 const ID_PLAY_SPEED_DOWN: usize = 2010;
 const ID_PLAY_SPEED_UP: usize = 2011;
 const ID_PLAY_SPEED_RESET: usize = 2012;
+const ID_PLAY_REPEAT: usize = 2013;
+const ID_PLAY_SHUFFLE: usize = 2014;
 const ID_THEME_BASE: usize = 3000;
 const ID_HELP_ABOUT: usize = 4001;
 const ID_HELP_GITHUB: usize = 4002;
@@ -307,13 +309,42 @@ struct Mpv {
     command: MpvCmdFn,
 }
 
+#[cfg(feature = "bundled-codecs")]
+const EMBEDDED_LIBMPV: &[u8] = include_bytes!(env!("LITEPLAY_LIBMPV_DLL"));
+
+#[cfg(feature = "bundled-codecs")]
+unsafe fn load_embedded_libmpv() -> HMODULE {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("TEMP"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("LitePlay");
+    let _ = std::fs::create_dir_all(&base);
+    let dll_path = base.join("libmpv-2.dll");
+    let needs_write = std::fs::metadata(&dll_path)
+        .map(|m| m.len() != EMBEDDED_LIBMPV.len() as u64)
+        .unwrap_or(true);
+    if needs_write {
+        let _ = std::fs::write(&dll_path, EMBEDDED_LIBMPV);
+    }
+    let s = dll_path.to_string_lossy();
+    let cs = c_bytes(&s);
+    LoadLibraryA(cs.as_ptr())
+}
+
 impl Mpv {
     unsafe fn load_and_create(video_hwnd: HWND) -> Option<Self> {
         let mut dll: HMODULE = ptr::null_mut();
-        for name in [b"libmpv-2.dll\0".as_ptr(), b"mpv-2.dll\0".as_ptr(), b"mpv-1.dll\0".as_ptr()] {
-            dll = LoadLibraryA(name);
-            if !dll.is_null() {
-                break;
+        #[cfg(feature = "bundled-codecs")]
+        {
+            dll = load_embedded_libmpv();
+        }
+        if dll.is_null() {
+            for name in [b"libmpv-2.dll\0".as_ptr(), b"mpv-2.dll\0".as_ptr(), b"mpv-1.dll\0".as_ptr()] {
+                dll = LoadLibraryA(name);
+                if !dll.is_null() {
+                    break;
+                }
             }
         }
         if dll.is_null() {
@@ -452,11 +483,16 @@ struct App {
     btn_play: HWND,
     btn_next: HWND,
     btn_stop: HWND,
+    btn_repeat: HWND,
+    btn_shuffle: HWND,
     btn_mute: HWND,
     btn_pl: HWND,
     btn_fs: HWND,
     playlist: Vec<String>,
     current: usize,
+    repeat_mode: u8, // 0 = Off, 1 = All, 2 = One
+    shuffle: bool,
+    rng_state: u64,
     playlist_visible: bool,
     fullscreen: bool,
     theme_idx: usize,
@@ -481,7 +517,7 @@ unsafe fn open_url(hwnd: HWND, url: &str) {
 
 unsafe fn show_about(hwnd: HWND) {
     let text = format!(
-        "LitePlay v4.8.3 for Windows\r\n\
+        "LitePlay v4.9.1 for Windows\r\n\
          Fast, battery-friendly, bloat-free media player (Rust + Win32 + libmpv)\r\n\r\n\
          احمد — Made with Love 🇵🇰\r\n\r\n\
          GitHub: {GITHUB_URL}\r\n\r\n\
@@ -536,14 +572,16 @@ unsafe fn layout(app: &App) {
         let bh = 30;
         let by = 8;
         for (btn, bw) in [
-            (app.btn_prev, 42),
-            (app.btn_play, 58),
-            (app.btn_next, 42),
-            (app.btn_stop, 48),
-            (app.btn_mute, 50),
+            (app.btn_prev, 38),
+            (app.btn_play, 52),
+            (app.btn_next, 38),
+            (app.btn_stop, 46),
+            (app.btn_repeat, 54),
+            (app.btn_shuffle, 52),
+            (app.btn_mute, 48),
         ] {
             MoveWindow(btn, x, by, bw, bh, 1);
-            x += bw + 6;
+            x += bw + 5;
         }
         let right_x = w - 8;
         MoveWindow(app.btn_fs, right_x - 42, by, 42, bh, 1);
@@ -632,6 +670,63 @@ unsafe fn toggle_fullscreen(app: &mut App) {
     layout(app);
 }
 
+unsafe fn next_rand(app: &mut App, max: usize) -> usize {
+    if max <= 1 {
+        return 0;
+    }
+    let mut x = app.rng_state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    app.rng_state = x;
+    ((x.wrapping_mul(0x2545_f491_4f6c_dd1d)) as usize) % max
+}
+
+unsafe fn cycle_repeat(app: &mut App) {
+    app.repeat_mode = (app.repeat_mode + 1) % 3;
+    let label = match app.repeat_mode {
+        1 => "Rpt:All",
+        2 => "Rpt:One",
+        _ => "Rpt:Off",
+    };
+    SetWindowTextA(app.btn_repeat, c_bytes(label).as_ptr());
+    if let Some(m) = &app.mpv {
+        m.osd(label);
+    }
+}
+
+unsafe fn toggle_shuffle(app: &mut App) {
+    app.shuffle = !app.shuffle;
+    let label = if app.shuffle { "Shuf:On" } else { "Shuf" };
+    SetWindowTextA(app.btn_shuffle, c_bytes(label).as_ptr());
+    if let Some(m) = &app.mpv {
+        m.osd(if app.shuffle { "Shuffle: On" } else { "Shuffle: Off" });
+    }
+}
+
+unsafe fn advance_playlist(app: &mut App, manual: bool) {
+    if app.playlist.is_empty() {
+        return;
+    }
+    if !manual && app.repeat_mode == 2 {
+        play_index(app, app.current);
+        return;
+    }
+    if app.shuffle && app.playlist.len() > 1 {
+        let mut next = next_rand(app, app.playlist.len());
+        if next == app.current {
+            next = (next + 1) % app.playlist.len();
+        }
+        play_index(app, next);
+        return;
+    }
+    if app.current + 1 < app.playlist.len() {
+        play_index(app, app.current + 1);
+    } else if manual || app.repeat_mode == 1 {
+        play_index(app, 0);
+    }
+}
+
 unsafe fn build_menu(hwnd: HWND) {
     let menu = CreateMenu();
 
@@ -646,6 +741,8 @@ unsafe fn build_menu(hwnd: HWND) {
     AppendMenuA(play, MF_STRING, ID_PLAY_STOP, c_bytes("&Stop").as_ptr());
     AppendMenuA(play, MF_STRING, ID_PLAY_PREV, c_bytes("Pre&vious").as_ptr());
     AppendMenuA(play, MF_STRING, ID_PLAY_NEXT, c_bytes("&Next").as_ptr());
+    AppendMenuA(play, MF_STRING, ID_PLAY_REPEAT, c_bytes("Cycle &Repeat\tR").as_ptr());
+    AppendMenuA(play, MF_STRING, ID_PLAY_SHUFFLE, c_bytes("Toggle S&huffle\tZ").as_ptr());
     AppendMenuA(play, MF_SEPARATOR, 0, ptr::null());
     AppendMenuA(play, MF_STRING, ID_PLAY_SPEED_DOWN, c_bytes("Speed -0.25x\t[").as_ptr());
     AppendMenuA(play, MF_STRING, ID_PLAY_SPEED_UP, c_bytes("Speed +0.25x\t]").as_ptr());
@@ -756,6 +853,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                     k if k == b'C' as usize => if let Some(m) = &app.mpv { m.cmd(&["cycle", "sub"]); },
                     k if k == b'B' as usize => if let Some(m) = &app.mpv { m.cmd(&["cycle", "audio"]); },
                     k if k == b'L' as usize => if let Some(m) = &app.mpv { m.cmd(&["ab-loop"]); m.osd("A-B Loop updated"); },
+                    k if k == b'R' as usize => cycle_repeat(app),
+                    k if k == b'Z' as usize => toggle_shuffle(app),
                     k if k == b'P' as usize => {
                         app.playlist_visible = !app.playlist_visible;
                         layout(app);
@@ -784,13 +883,12 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                     ID_PLAY_TOGGLE => if let Some(m) = &app.mpv { m.toggle_pause(); },
                     ID_PLAY_STOP => if let Some(m) = &app.mpv { m.cmd(&["stop"]); },
                     ID_PLAY_PREV => if !app.playlist.is_empty() {
-                        let next = (app.current + app.playlist.len() - 1) % app.playlist.len();
-                        play_index(app, next);
+                        let prev = if app.current > 0 { app.current - 1 } else { app.playlist.len() - 1 };
+                        play_index(app, prev);
                     },
-                    ID_PLAY_NEXT => if !app.playlist.is_empty() {
-                        let next = (app.current + 1) % app.playlist.len();
-                        play_index(app, next);
-                    },
+                    ID_PLAY_NEXT => advance_playlist(app, true),
+                    ID_PLAY_REPEAT => cycle_repeat(app),
+                    ID_PLAY_SHUFFLE => toggle_shuffle(app),
                     ID_PLAY_MUTE => if let Some(m) = &app.mpv { m.cmd(&["cycle", "mute"]); },
                     ID_PLAY_FS => toggle_fullscreen(app),
                     ID_PLAY_SHOT => if let Some(m) = &app.mpv { m.cmd(&["screenshot", "video"]); m.osd("Screenshot saved"); },
@@ -815,18 +913,23 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
         }
         WM_TIMER => {
             if !APP.is_null() {
-                let app = &*APP;
+                let app = &mut *APP;
+                let mut eof = false;
                 if let Some(mpv) = &app.mpv {
+                    eof = mpv.get_str("eof-reached").as_deref() == Some("yes");
                     let pos = mpv.get_str("time-pos").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
                     let dur = mpv.get_str("duration").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
                     let vol = mpv.get_str("volume").and_then(|s| s.parse::<f64>().ok()).unwrap_or(100.0);
                     let spd = mpv.get_str("speed").and_then(|s| s.parse::<f64>().ok()).unwrap_or(1.0);
                     let txt = format!(
-                        "{:02}:{:02} / {:02}:{:02}  |  {spd:.2}x  |  Vol {vol:.0}%  |  Made with Love in Pakistan by Ahmed",
+                        "{:02}:{:02} / {:02}:{:02}  |  {spd:.2}x  |  Vol {vol:.0}%  |  احمد 🇵🇰",
                         (pos as u64) / 60, (pos as u64) % 60,
                         (dur as u64) / 60, (dur as u64) % 60,
                     );
                     SetWindowTextA(app.status_hwnd, c_bytes(&txt).as_ptr());
+                }
+                if eof && !app.playlist.is_empty() {
+                    advance_playlist(app, false);
                 }
             }
             0
@@ -861,7 +964,7 @@ fn main() {
         let hwnd = CreateWindowExA(
             0,
             cls.as_ptr(),
-            c_bytes("LitePlay v4.8.3").as_ptr(),
+            c_bytes("LitePlay v4.9.1").as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -893,6 +996,8 @@ fn main() {
         let btn_play = mk_btn("Play", ID_PLAY_TOGGLE);
         let btn_next = mk_btn(">>", ID_PLAY_NEXT);
         let btn_stop = mk_btn("Stop", ID_PLAY_STOP);
+        let btn_repeat = mk_btn("Rpt:Off", ID_PLAY_REPEAT);
+        let btn_shuffle = mk_btn("Shuf", ID_PLAY_SHUFFLE);
         let btn_mute = mk_btn("Mute", ID_PLAY_MUTE);
         let btn_pl = mk_btn("List", ID_PLAY_PLAYLIST);
         let btn_fs = mk_btn("FS", ID_PLAY_FS);
@@ -914,11 +1019,16 @@ fn main() {
             btn_play,
             btn_next,
             btn_stop,
+            btn_repeat,
+            btn_shuffle,
             btn_mute,
             btn_pl,
             btn_fs,
             playlist: Vec::new(),
             current: 0,
+            repeat_mode: 0,
+            shuffle: false,
+            rng_state: 0x9e37_79b9_7f4a_7c15,
             playlist_visible: false,
             fullscreen: false,
             theme_idx: 0,
