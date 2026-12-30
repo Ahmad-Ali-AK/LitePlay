@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.8.3] - 2026-12-29
+
+### Fixed
+- **Fullscreen Auto-Hide Controls**: Fixed synthetic GTK4 `motion` events with unchanged `(x, y)` coordinates resetting the auto-hide timer, ensured controls hide reliably after 2.4s of real pointer inactivity (checking all open popovers), and reset `control_bar` vertical alignment when exiting fullscreen.
+
+### Changed
+- **GitHub Actions Release Workflow**: Updated `.github/workflows/release.yml` so pushing a `v*` tag automatically builds and attaches both Linux `.deb` packages (`lite` and `with-codecs`), both `.AppImage` packages, the Windows `liteplay.exe` & portable `.zip`, and the `.tar.gz` archive.
+- Bumped all Linux and Windows targets to `v4.8.3`.
+
 ## [4.7.0] - 2026-12-29
 
 ### Added

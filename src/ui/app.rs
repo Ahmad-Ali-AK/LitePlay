@@ -19,6 +19,8 @@ static ALIVE: AtomicBool = AtomicBool::new(false);
 static WAKEUP_PENDING: AtomicBool = AtomicBool::new(false);
 static RENDER_PENDING: AtomicBool = AtomicBool::new(false);
 static LAST_MOTION_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_MOTION_X: AtomicU64 = AtomicU64::new(0);
+static LAST_MOTION_Y: AtomicU64 = AtomicU64::new(0);
 static LAST_HISTORY_SAVE_MS: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
@@ -642,7 +644,7 @@ unsafe extern "C" fn on_activate(gtk_app: *mut GtkApplication, _data: *mut c_voi
         ),
         ptr::null_mut(),
     );
-    gtk_widget_add_controller(video_overlay, motion_ctrl);
+    gtk_widget_add_controller(window as *mut GtkWidget, motion_ctrl);
 
     // Drag & Drop files onto window
     let drop_target = gtk_drop_target_new(gdk_file_list_get_type(), GDK_ACTION_COPY);
@@ -1480,6 +1482,7 @@ unsafe extern "C" fn on_mpv_events_idle(_data: *mut c_void) -> GBoolean {
                 }
                 MPV_EVENT_FILE_LOADED => {
                     *app.has_media.borrow_mut() = true;
+                    LAST_MOTION_MS.store(now_ms(), Ordering::Relaxed);
                     gtk_widget_set_visible(app.welcome_box, GFALSE);
                     gtk_gl_area_queue_render(app.gl_area);
                     refresh_title_and_badge(app);
@@ -1697,6 +1700,10 @@ unsafe fn handle_property_change(app: &Rc<AppState>, prop_id: u64, prop: &MpvEve
                         cstr("media-playback-start-symbolic").as_ptr(),
                     );
                     gtk_window_set_title(app.window, cstr("LitePlay").as_ptr());
+                    if !*app.is_fullscreen.borrow() && !*app.zen_mode.borrow() {
+                        *app.controls_hidden.borrow_mut() = false;
+                        gtk_widget_set_visible(app.control_bar, GTRUE);
+                    }
                     update_time_labels(app);
                     update_inhibit(app, false);
                 }
@@ -1985,6 +1992,7 @@ unsafe fn toggle_fullscreen(app: &Rc<AppState>) {
         gtk_widget_set_cursor_from_name(app.video_overlay as *mut GtkWidget, ptr::null());
         gtk_widget_remove_css_class(app.control_bar, cstr("control-bar-fullscreen").as_ptr());
         gtk_widget_add_css_class(app.control_bar, cstr("control-bar").as_ptr());
+        gtk_widget_set_valign(app.control_bar, GTK_ALIGN_FILL);
         gtk_button_set_icon_name(
             app.fullscreen_btn,
             cstr("view-fullscreen-symbolic").as_ptr(),
@@ -2016,13 +2024,12 @@ unsafe fn toggle_fullscreen(app: &Rc<AppState>) {
 }
 
 unsafe fn show_fullscreen_controls(app: &Rc<AppState>) {
-    if !*app.is_fullscreen.borrow() {
-        return;
-    }
     LAST_MOTION_MS.store(now_ms(), Ordering::Relaxed);
     if *app.controls_hidden.borrow() {
         *app.controls_hidden.borrow_mut() = false;
-        gtk_widget_set_visible(app.control_bar, GTRUE);
+        if !*app.zen_mode.borrow() {
+            gtk_widget_set_visible(app.control_bar, GTRUE);
+        }
         gtk_widget_set_cursor_from_name(app.video_overlay as *mut GtkWidget, ptr::null());
     }
 }
@@ -2032,21 +2039,27 @@ unsafe extern "C" fn on_autohide_tick(_data: *mut c_void) -> GBoolean {
         return GFALSE;
     }
     with_app(|app| {
-        if *app.is_fullscreen.borrow()
+        let is_fs = *app.is_fullscreen.borrow() || gtk_window_is_fullscreen(app.window) != 0;
+        let should_autohide = is_fs || *app.has_media.borrow();
+        if should_autohide
+            && !*app.zen_mode.borrow()
             && !*app.controls_hidden.borrow()
-            && *app.has_media.borrow()
-            && gtk_widget_is_visible(app.context_popover as *mut GtkWidget) == 0
-            && gtk_widget_is_visible(app.tracks_popover as *mut GtkWidget) == 0
-            && gtk_widget_is_visible(app.speed_popover as *mut GtkWidget) == 0
+            && gtk_widget_get_mapped(app.context_popover as *mut GtkWidget) == 0
+            && gtk_widget_get_mapped(app.tracks_popover as *mut GtkWidget) == 0
+            && gtk_widget_get_mapped(app.speed_popover as *mut GtkWidget) == 0
+            && gtk_widget_get_mapped(app.more_popover as *mut GtkWidget) == 0
+            && gtk_widget_get_mapped(app.themes_popover as *mut GtkWidget) == 0
         {
             let elapsed = now_ms().saturating_sub(LAST_MOTION_MS.load(Ordering::Relaxed));
             if elapsed > 2400 {
                 *app.controls_hidden.borrow_mut() = true;
                 gtk_widget_set_visible(app.control_bar, GFALSE);
-                gtk_widget_set_cursor_from_name(
-                    app.video_overlay as *mut GtkWidget,
-                    cstr("none").as_ptr(),
-                );
+                if is_fs {
+                    gtk_widget_set_cursor_from_name(
+                        app.video_overlay as *mut GtkWidget,
+                        cstr("none").as_ptr(),
+                    );
+                }
             }
         }
     });
@@ -2494,11 +2507,17 @@ unsafe extern "C" fn on_vol_scroll(
 
 unsafe extern "C" fn on_video_motion(
     _ctrl: *mut GtkEventController,
-    _x: c_double,
-    _y: c_double,
+    x: c_double,
+    y: c_double,
     _data: *mut c_void,
 ) {
-    with_app(|a| show_fullscreen_controls(a));
+    let xi = x.round() as i64 as u64;
+    let yi = y.round() as i64 as u64;
+    let prev_x = LAST_MOTION_X.swap(xi, Ordering::Relaxed) as i64;
+    let prev_y = LAST_MOTION_Y.swap(yi, Ordering::Relaxed) as i64;
+    if (xi as i64 - prev_x).abs() > 2 || (yi as i64 - prev_y).abs() > 2 {
+        with_app(|a| show_fullscreen_controls(a));
+    }
 }
 
 unsafe extern "C" fn on_seek_user_change(
@@ -3411,7 +3430,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
 
-    let title = gtk_label_new(cstr("LitePlay v4.7.0").as_ptr());
+    let title = gtk_label_new(cstr("LitePlay v4.8.3").as_ptr());
     gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
     gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
     gtk_box_append(outer as *mut GtkBox, title);
@@ -3435,7 +3454,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     gtk_box_append(outer as *mut GtkBox, link);
 
     let details = [
-        ("Version", "4.7.0"),
+        ("Version", "4.8.3"),
         ("Engine", "libmpv2 + GTK4 OpenGL (bundled codecs)"),
         ("Appearance", "9 built-in themes & 5 fonts"),
         ("License", "GPL-3.0-or-later"),

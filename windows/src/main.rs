@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 #![allow(non_snake_case, dead_code)]
 
-//! LitePlay for Windows (v4.7.0)
+//! LitePlay for Windows (v4.8.3)
 //! Built in pure Rust + native Win32 API + dynamic libmpv (zero external crates).
 //! Created by Ahmed — Made with ❤️ in 🇵🇰 Pakistan
 //! https://github.com/Ahmad-Ali-AK/LitePlay-/
@@ -481,7 +481,7 @@ unsafe fn open_url(hwnd: HWND, url: &str) {
 
 unsafe fn show_about(hwnd: HWND) {
     let text = format!(
-        "LitePlay v4.7.0 for Windows\r\n\
+        "LitePlay v4.8.3 for Windows\r\n\
          Fast, battery-friendly, bloat-free media player (Rust + Win32 + libmpv)\r\n\r\n\
          احمد — Made with Love 🇵🇰\r\n\r\n\
          GitHub: {GITHUB_URL}\r\n\r\n\
@@ -861,7 +861,7 @@ fn main() {
         let hwnd = CreateWindowExA(
             0,
             cls.as_ptr(),
-            c_bytes("LitePlay v4.7.0").as_ptr(),
+            c_bytes("LitePlay v4.8.3").as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

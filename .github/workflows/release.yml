@@ -19,6 +19,8 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
 
       - name: Install system dependencies
         run: |
@@ -29,25 +31,81 @@ jobs:
             libglib2.0-dev \
             libmpv-dev \
             libmpv2 \
-            pkg-config
+            pkg-config \
+            dpkg-dev \
+            zip \
+            mingw-w64
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
 
-      - name: Build release binary with locked dependencies
-        run: cargo build --release --locked
-
-      - name: Package release archive
+      - name: Build Linux release & .deb packages (lite + with-codecs)
         run: |
-          BIN_NAME="liteplay"
-          tar -czf "${BIN_NAME}-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz" -C target/release "${BIN_NAME}"
+          WITH_CODECS=0 bash scripts/build_deb.sh
+          WITH_CODECS=1 bash scripts/build_deb.sh
+
+      - name: Build Linux AppImage packages (lite + with-codecs)
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          curl -fsSL -o /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+
+          rm -rf target/AppDir-lite
+          mkdir -p target/AppDir-lite/usr/bin target/AppDir-lite/usr/share/applications target/AppDir-lite/usr/share/icons/hicolor/scalable/apps
+          install -m 0755 target/release/liteplay target/AppDir-lite/usr/bin/liteplay
+          install -m 0644 assets/liteplay.desktop target/AppDir-lite/liteplay.desktop
+          install -m 0644 assets/liteplay.desktop target/AppDir-lite/usr/share/applications/liteplay.desktop
+          install -m 0644 assets/liteplay.svg target/AppDir-lite/liteplay.svg
+          install -m 0644 assets/liteplay.svg target/AppDir-lite/usr/share/icons/hicolor/scalable/apps/liteplay.svg
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexec "$HERE/usr/bin/liteplay" "$@"\n' > target/AppDir-lite/AppRun
+          chmod 0755 target/AppDir-lite/AppRun
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/appimagetool target/AppDir-lite "LitePlay-${VER}-x86_64.AppImage"
+
+          rm -rf target/AppDir-codecs
+          mkdir -p target/AppDir-codecs/usr/bin target/AppDir-codecs/usr/lib target/AppDir-codecs/usr/share/applications target/AppDir-codecs/usr/share/icons/hicolor/scalable/apps
+          install -m 0755 target/release/liteplay target/AppDir-codecs/usr/bin/liteplay
+          bash scripts/bundle_codecs.sh target/AppDir-codecs/usr/lib
+          install -m 0644 assets/liteplay.desktop target/AppDir-codecs/liteplay.desktop
+          install -m 0644 assets/liteplay.desktop target/AppDir-codecs/usr/share/applications/liteplay.desktop
+          install -m 0644 assets/liteplay.svg target/AppDir-codecs/liteplay.svg
+          install -m 0644 assets/liteplay.svg target/AppDir-codecs/usr/share/icons/hicolor/scalable/apps/liteplay.svg
+          printf '#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\nexport LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\nexec "$HERE/usr/bin/liteplay" "$@"\n' > target/AppDir-codecs/AppRun
+          chmod 0755 target/AppDir-codecs/AppRun
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/appimagetool target/AppDir-codecs "LitePlay-${VER}-with-codecs-x86_64.AppImage"
+
+      - name: Build Windows x64 executable & portable ZIP
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          cargo build --release --manifest-path windows/Cargo.toml --target x86_64-pc-windows-gnu
+          EXE="windows/target/x86_64-pc-windows-gnu/release/liteplay.exe"
+          cp "$EXE" ./liteplay.exe
+          STAGE="windows/target/portable/LitePlay-${VER}-win64"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp "$EXE" "$STAGE/liteplay.exe"
+          cp assets/liteplay.svg "$STAGE/liteplay.svg"
+          (cd windows/target/portable && zip -q -r "../../../liteplay-${VER}-windows-x64.zip" "LitePlay-${VER}-win64")
+
+      - name: Package binary tarball
+        run: |
+          tar -czf "liteplay-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz" -C target/release liteplay
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: '*.tar.gz'
+          subject-path: |
+            *.deb
+            *.AppImage
+            *.zip
+            *.tar.gz
+            liteplay.exe
 
       - name: Create GitHub Release and upload files
         uses: softprops/action-gh-release@v2
         with:
-          files: '*.tar.gz'
+          files: |
+            *.deb
+            *.AppImage
+            *.zip
+            *.tar.gz
+            liteplay.exe

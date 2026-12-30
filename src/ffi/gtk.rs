@@ -307,6 +307,7 @@ extern "C" {
     pub fn gtk_widget_get_scale_factor(widget: *mut GtkWidget) -> c_int;
     pub fn gtk_widget_set_visible(widget: *mut GtkWidget, visible: GBoolean);
     pub fn gtk_widget_is_visible(widget: *mut GtkWidget) -> GBoolean;
+    pub fn gtk_widget_get_mapped(widget: *mut GtkWidget) -> GBoolean;
     pub fn gtk_widget_set_sensitive(widget: *mut GtkWidget, sensitive: GBoolean);
     pub fn gtk_widget_set_focusable(widget: *mut GtkWidget, focusable: GBoolean);
     pub fn gtk_widget_grab_focus(widget: *mut GtkWidget) -> GBoolean;

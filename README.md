@@ -1,4 +1,4 @@
-# LitePlay v4.7
+# LitePlay v4.8
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
 
@@ -26,13 +26,13 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 ## Installing the `.deb`
 
 ```bash
-sudo apt install ./liteplay_4.7.0_amd64.deb
+sudo apt install ./liteplay_4.8.3_amd64.deb
 ```
 
 Or with `dpkg`:
 
 ```bash
-sudo dpkg -i liteplay_4.7.0_amd64.deb
+sudo dpkg -i liteplay_4.8.3_amd64.deb
 sudo apt -f install
 ```
 
