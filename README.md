@@ -68,3 +68,4 @@ sudo apt -f install
 ```
 
 Requires `rustc`/`cargo` and the runtime libraries (`libmpv2`, `libgtk-4-1`, `libglib2.0-0t64`, `libegl1`, `libglx0`) — no `-dev` packages needed.
+[![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lite-play/)
