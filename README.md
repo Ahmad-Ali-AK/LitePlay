@@ -1,6 +1,6 @@
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lite-play/)
 
-# LitePlay v4.9.3
+# LitePlay v4.9.7
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
 
