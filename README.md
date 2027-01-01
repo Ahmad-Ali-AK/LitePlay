@@ -6,32 +6,32 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 
 ## Philosophy: Essentials Only, Zero Bloat
 
-- **Zero external Rust crates** — pure `std` + direct FFI bindings to system `libmpv2` and `libgtk-4-1`
-- **No duplicate bundled codecs** — uses system `libmpv2` / FFmpeg with hardware decoding (`hwdec=auto-safe`)
-- **Removed bloat** — no telemetry, no update checks, no cloud feeds, no Lua extensions, no heavy skins engine, no transcoding wizard, no web server, no DLNA/UPnP/podcast directories
-- **Snappy & tiny footprint** — `opt-level = 3` LTO stripped release binary with zero-allocation URL, extension, and natural-sort paths, plus compact native installers for Linux and Windows
+* **Zero external Rust crates** — pure `std` + direct FFI bindings to system `libmpv2` and `libgtk-4-1`
+* **No duplicate bundled codecs** — uses system `libmpv2` / FFmpeg with hardware decoding (`hwdec=auto-safe`)
+* **Removed bloat** — no telemetry, no update checks, no cloud feeds, no Lua extensions, no heavy skins engine, no transcoding wizard, no web server, no DLNA/UPnP/podcast directories
+* **Snappy & tiny footprint** — `opt-level = 3` LTO stripped release binary with zero-allocation URL, extension, and natural-sort paths, plus compact native installers for Linux and Windows
 
 ## Features
 
-- **Appearance & Typography**: **9 built-in themes** and **5 curated fonts** to customize the interface cleanly without external skin engines
-- **Core playback**: Play/Pause, Stop, Previous, Next, accurate seek bar, elapsed/remaining time toggle, volume boost (0–150%), mute, playback speed (0.25x–4.0x), frame step forward/back, A-B loop
-- **Video**: OpenGL rendering via `libmpv` render API (works on X11, Wayland, and Windows), fullscreen with auto-hiding controls & cursor, aspect ratio override (Auto, 16:9, 4:3, 21:9), 90° rotation, hardware decoding toggle, PNG screenshots (`~/Pictures/`)
-- **Picture & sync adjustments**: Brightness, contrast, saturation, gamma, hue, audio delay, subtitle delay, subtitle scale, reset all
-- **Audio & subtitles**: Dynamic embedded audio & subtitle track switching, external subtitle loading (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.idx`, `.sup`), fuzzy subtitle auto-loading
-- **Playlists & streams**: Collapsible sidebar, multi-file open, recursive folder scan with natural sort, drag-and-drop, `.m3u` / `.m3u8` load & save, repeat (Off / All / One), shuffle, HTTP/HTTPS/RTSP/HLS/UDP network streams
-- **Desktop integration**: Native `.desktop` launcher (Linux), MIME associations, vector icon, CLI arguments (`liteplay file1.mp4 ...`), idle/screensaver inhibit during playback
+* **Appearance & Typography**: **9 built-in themes** and **5 curated fonts** to customize the interface cleanly without external skin engines
+* **Core playback**: Play/Pause, Stop, Previous, Next, accurate seek bar, elapsed/remaining time toggle, volume boost (0–150%), mute, playback speed (0.25x–4.0x), frame step forward/back, A-B loop
+* **Video**: OpenGL rendering via `libmpv` render API (works on X11, Wayland, and Windows), fullscreen with auto-hiding controls & cursor, aspect ratio override (Auto, 16:9, 4:3, 21:9), 90° rotation, hardware decoding toggle, PNG screenshots (`~/Pictures/`)
+* **Picture & sync adjustments**: Brightness, contrast, saturation, gamma, hue, audio delay, subtitle delay, subtitle scale, reset all
+* **Audio & subtitles**: Dynamic embedded audio & subtitle track switching, external subtitle loading (`.srt`, `.ass`, `.ssa`, `.vtt`, `.sub`, `.idx`, `.sup`), fuzzy subtitle auto-loading
+* **Playlists & streams**: Collapsible sidebar, multi-file open, recursive folder scan with natural sort, drag-and-drop, `.m3u` / `.m3u8` load & save, repeat (Off / All / One), shuffle, HTTP/HTTPS/RTSP/HLS/UDP network streams
+* **Desktop integration**: Native `.desktop` launcher (Linux), MIME associations, vector icon, CLI arguments (`liteplay file1.mp4 ...`), idle/screensaver inhibit during playback
 
-## Themes & Screenshots
+## Themes
 
-LitePlay includes built-in visual themes and native support for both Linux (GTK4) and Windows:
+LitePlay comes with **9 built-in themes**. Save your screenshots inside an `assets/` folder in your repository using the filenames shown below:
 
-| Warm Amber Theme (Linux) | Teal Accent Theme (Linux) |
-| :---: | :---: |
-| ![Warm Amber Theme](image_54b788.jpg) | ![Teal Accent Theme](image_54b40a.jpg) |
-| **Minimal Dark Mode (Linux)** | **Classic Theme (Windows)** |
-| ![Minimal Dark Mode](image_54b480.jpg) | ![Windows Classic Theme](image_54b4db.jpg) |
-
-*(Tip: When uploading to GitHub, place these images in your repo root or an `assets/` folder and update the paths above if needed.)*
+| Obsidian | Chinar Frost | Granite Autumn |
+| :---: | :---: | :---: |
+| ![Obsidian](assets/obsidian.jpg) | ![Chinar Frost](assets/chinar-frost.jpg) | ![Granite Autumn](assets/granite-autumn.jpg) |
+| **Kumrat Pine** | **Makran Ochre** | **Quds Olive** |
+| ![Kumrat Pine](assets/kumrat-pine.jpg) | ![Makran Ochre](assets/makran-ochre.jpg) | ![Quds Olive](assets/quds-olive.jpg) |
+| **Isfahan Turquoise** | **Diriyah Gold** | **Anatolian Crimson** |
+| ![Isfahan Turquoise](assets/isfahan-turquoise.jpg) | ![Diriyah Gold](assets/diriyah-gold.jpg) | ![Anatolian Crimson](assets/anatolian-crimson.jpg) |
 
 ## Installing the `.deb`
 
