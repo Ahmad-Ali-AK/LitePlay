@@ -11,7 +11,6 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 - **Removed bloat** — no telemetry, no update checks, no cloud feeds, no Lua extensions, no heavy skins engine, no transcoding wizard, no web server, no DLNA/UPnP/podcast directories
 - **Snappy & tiny footprint** — `opt-level = 3` LTO stripped release binary with zero-allocation URL, extension, and natural-sort paths, plus compact native installers for Linux and Windows
 
-
 ## Features
 
 - **Appearance & Typography**: **9 built-in themes** and **5 curated fonts** to customize the interface cleanly without external skin engines
@@ -22,8 +21,17 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 - **Playlists & streams**: Collapsible sidebar, multi-file open, recursive folder scan with natural sort, drag-and-drop, `.m3u` / `.m3u8` load & save, repeat (Off / All / One), shuffle, HTTP/HTTPS/RTSP/HLS/UDP network streams
 - **Desktop integration**: Native `.desktop` launcher (Linux), MIME associations, vector icon, CLI arguments (`liteplay file1.mp4 ...`), idle/screensaver inhibit during playback
 
+## Themes & Screenshots
 
-#Themes
+LitePlay includes built-in visual themes and native support for both Linux (GTK4) and Windows:
+
+| Warm Amber Theme (Linux) | Teal Accent Theme (Linux) |
+| :---: | :---: |
+| ![Warm Amber Theme](image_54b788.jpg) | ![Teal Accent Theme](image_54b40a.jpg) |
+| **Minimal Dark Mode (Linux)** | **Classic Theme (Windows)** |
+| ![Minimal Dark Mode](image_54b480.jpg) | ![Windows Classic Theme](image_54b4db.jpg) |
+
+*(Tip: When uploading to GitHub, place these images in your repo root or an `assets/` folder and update the paths above if needed.)*
 
 ## Installing the `.deb`
 
@@ -70,4 +78,5 @@ sudo apt -f install
 ```
 
 Requires `rustc`/`cargo` and the runtime libraries (`libmpv2`, `libgtk-4-1`, `libglib2.0-0t64`, `libegl1`, `libglx0`) — no `-dev` packages needed.
+
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lite-play/)
