@@ -23,7 +23,7 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 
 ## Themes
 
-LitePlay comes with **9 built-in themes**. Save your screenshots inside an `assets/` folder in your repository using the filenames shown below:
+LitePlay comes with **9 built-in themes**. 
 
 | Obsidian | Chinar Frost | Granite Autumn |
 | :---: | :---: | :---: |
