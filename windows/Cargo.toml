@@ -1,6 +1,6 @@
 [package]
 name = "liteplay-win"
-version = "4.9.1"
+version = "4.9.7"
 edition = "2021"
 description = "Lightweight VLC-like media player for Windows built in Rust with Win32 and libmpv"
 license = "GPL-3.0-or-later"

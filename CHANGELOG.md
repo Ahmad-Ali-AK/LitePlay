@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.9.7] - 2027-01-01
+
+### Changed
+- **Windows UI Overhaul (Parity with Linux `.deb`)**: Replaced the legacy Win32 menu bar and plain text-button bar with a custom-drawn frameless dark/themed header bar, double-buffered GDI vector icons, media info pill badge (`1080p • 30fps`), interactive seek bar with timestamps (click duration for remaining time), prominent circular Play/Pause button, Rewind/Forward/Prev/Next/Stop/Repeat/Shuffle, Subtitle toggle, Speed preset pill menu, A-B Loop pill, Screenshot, interactive Volume slider + percentage, Fullscreen auto-hide, themed Playlist sidebar with Add/Folder/Clear buttons, Network Stream URL dialog, Audio/Subtitle track switching, Aspect Ratio/Rotation/Picture EQ menus, all 9 heritage themes & 5 fonts, and persistent `%APPDATA%\LitePlay\config.ini` (including auto-resume on startup).
+- **Unicode Fix on Windows**: Switched all Win32 calls to UTF-16 (`*W` APIs) to eliminate mojibake in window titles, filenames, and credits (Urdu/Arabic/emoji/dashes now render cleanly).
+- Bumped all Linux and Windows targets to `v4.9.7`.
+
 ## [4.9.1] - 2026-12-30
 
 ### Fixed

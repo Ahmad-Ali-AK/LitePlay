@@ -28,13 +28,13 @@ A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Li
 ## Installing the `.deb`
 
 ```bash
-sudo apt install ./liteplay_4.9.1_amd64.deb
+sudo apt install ./liteplay_4.9.7_amd64.deb
 ```
 
 Or with `dpkg`:
 
 ```bash
-sudo dpkg -i liteplay_4.9.1_amd64.deb
+sudo dpkg -i liteplay_4.9.7_amd64.deb
 sudo apt -f install
 ```
 

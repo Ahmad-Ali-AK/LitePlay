@@ -1,6 +1,6 @@
 [package]
 name = "liteplay"
-version = "4.9.1"
+version = "4.9.7"
 edition = "2021"
 description = "Lightweight VLC-like media player for Linux built in Rust with libmpv and GTK4"
 license = "GPL-3.0-or-later"
