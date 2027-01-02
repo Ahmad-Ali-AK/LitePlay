@@ -1,6 +1,6 @@
 name: liteplay-codecs
 title: LitePlay (With Codecs)
-base: core22
+base: core24
 version: '5.1.3'
 summary: Lightweight media player with bundled FFmpeg & codec libraries
 description: |
@@ -50,16 +50,16 @@ parts:
       - libmpv2
     stage-packages:
       - libmpv2
-      - libavcodec58
-      - libavformat58
-      - libavutil56
-      - libswscale5
-      - libswresample3
+      - libavcodec60
+      - libavformat60
+      - libavutil58
+      - libswscale7
+      - libswresample4
       - libass9
-      - libx264-163
+      - libx264-164
       - libx265-199
-      - libvpx7
-      - libdav1d5
+      - libvpx9
+      - libdav1d7
       - libaom3
       - libopus0
     override-build: |
@@ -69,7 +69,7 @@ parts:
       bash scripts/bundle_codecs.sh "$SNAPCRAFT_PART_INSTALL/lib/liteplay" || true
       cat > "$SNAPCRAFT_PART_INSTALL/bin/liteplay-wrapper" <<'EOF'
       #!/bin/sh
-      export LD_LIBRARY_PATH="$SNAP/lib/liteplay:$SNAP/usr/lib/$SNAP_ARCH-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+      export LD_LIBRARY_PATH="$SNAP/lib/liteplay:$SNAP/usr/lib/$(uname -m)-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
       exec "$SNAP/bin/liteplay" "$@"
       EOF
       chmod 0755 "$SNAPCRAFT_PART_INSTALL/bin/liteplay-wrapper"

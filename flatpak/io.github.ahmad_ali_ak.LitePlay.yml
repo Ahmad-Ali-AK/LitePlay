@@ -33,6 +33,29 @@ build-options:
     CARGO_HOME: /run/build/liteplay/cargo
 
 modules:
+  - name: libass
+    buildsystem: autotools
+    config-opts:
+      - --disable-static
+    sources:
+      - type: git
+        url: https://github.com/libass/libass.git
+        tag: '0.17.1'
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=disabled
+      - -Dshaderc=disabled
+      - -Dglslang=disabled
+      - -Dd3d11=disabled
+      - -Ddemos=false
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://github.com/haasn/libplacebo.git
+        tag: v6.338.2
+
   - name: mpv
     buildsystem: meson
     config-opts:
@@ -48,6 +71,9 @@ modules:
 
   - name: liteplay
     buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
     build-commands:
       - cargo build --release --manifest-path Cargo.toml
       - install -Dm755 target/release/liteplay /app/bin/liteplay

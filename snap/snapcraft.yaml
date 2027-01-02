@@ -1,6 +1,6 @@
 name: liteplay
 title: LitePlay
-base: core22
+base: core24
 version: '5.1.3'
 summary: Lightweight VLC-like media player written in Rust (GTK4 + libmpv)
 description: |
