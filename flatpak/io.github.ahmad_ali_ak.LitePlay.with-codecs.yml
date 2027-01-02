@@ -91,6 +91,7 @@ modules:
         cargo build --release --manifest-path Cargo.toml
       - install -Dm755 target/release/liteplay /app/lib/liteplay/liteplay.bin
       - |
+        mkdir -p /app/bin
         cat > /app/bin/liteplay-wrapper <<'EOF'
         #!/bin/sh
         export LD_LIBRARY_PATH="/app/lib/liteplay:/app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
