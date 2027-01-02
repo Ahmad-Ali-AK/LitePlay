@@ -110,6 +110,7 @@ jobs:
       - name: Create GitHub Release and upload files
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             *.deb
             *.AppImage
@@ -117,7 +118,7 @@ jobs:
 
   build-snap:
     needs: build
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v4
@@ -136,6 +137,7 @@ jobs:
             libglib2.0-dev \
             libgtk-4-dev \
             libmpv-dev \
+            libmpv2 \
             make \
             pkg-config
 
@@ -152,7 +154,7 @@ jobs:
             "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
             snapcraft pack --destructive-mode
           sudo chown -f "$(id -u):$(id -g)" *.snap || true
-          mv liteplay_*.snap "LitePlay-${VER}-amd64.snap" || true
+          mv liteplay_*.snap "LitePlay-${VER}-amd64.snap"
 
       - name: Build with-codecs Snap package
         run: |
@@ -173,11 +175,12 @@ jobs:
             snapcraft pack --destructive-mode
           mv /tmp/snapcraft-lite.yaml snap/snapcraft.yaml
           sudo chown -f "$(id -u):$(id -g)" *.snap || true
-          mv liteplay-codecs_*.snap "LitePlay-${VER}-with-codecs-amd64.snap" || true
+          mv liteplay-codecs_*.snap "LitePlay-${VER}-with-codecs-amd64.snap"
 
       - name: Upload Snap packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             *.snap
 
@@ -190,6 +193,11 @@ jobs:
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v4
+
+      - name: Install Rust Flatpak SDK extension
+        run: |
+          flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install -y --noninteractive --system flathub org.freedesktop.Sdk.Extension.rust-stable//24.08
 
       - name: Build lite Flatpak bundle
         run: |
@@ -206,5 +214,6 @@ jobs:
       - name: Upload Flatpak bundles to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
             *.flatpak
