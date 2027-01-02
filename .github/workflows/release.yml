@@ -36,7 +36,11 @@ jobs:
             p7zip-full \
             mingw-w64 \
             nsis \
-          sudo apt-get install -y curl findutils gcc git libglib2.0-dev libgtk-4-dev libmpv-dev make pkg-config
+            curl \
+            findutils \
+            gcc \
+            git \
+            make
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -120,6 +124,20 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Snap build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            curl \
+            findutils \
+            gcc \
+            git \
+            libglib2.0-dev \
+            libgtk-4-dev \
+            libmpv-dev \
+            make \
+            pkg-config
 
       - name: Install Snapcraft
         run: sudo snap install snapcraft --classic
