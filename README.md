@@ -1,5 +1,10 @@
 [![Listed on Rustyard](https://rustyard.store/badge.svg)](https://rustyard.store/apps/lite-play/)
-
+   __ _ _         ___ _             
+  / /(_) |_ ___  / _ \ | __ _ _   _ 
+ / / | | __/ _ \/ /_)/ |/ _` | | | |
+/ /__| | ||  __/ ___/| | (_| | |_| |
+\____/_|\__\___\/    |_|\__,_|\__, |
+                              |___/ 
 # LitePlay v4.9.9 -> Forget VLC
 
 A lightweight, fast, feature-rich, and bloat-free VLC-like media player for **Linux & Windows**, built in **Rust** with **GTK4** and **libmpv**.
