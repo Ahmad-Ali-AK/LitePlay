@@ -1,0 +1,79 @@
+app-id: io.github.ahmad_ali_ak.LitePlay.Codecs
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: liteplay-wrapper
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos:ro
+  - --filesystem=xdg-music:ro
+  - --filesystem=xdg-pictures
+  - --filesystem=home:ro
+  - --talk-name=org.freedesktop.ScreenSaver
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/liteplay/cargo
+
+modules:
+  - name: ffmpeg-full
+    config-opts:
+      - --enable-shared
+      - --disable-static
+      - --enable-gpl
+      - --enable-version3
+      - --enable-libass
+      - --enable-libopus
+      - --enable-libvpx
+      - --disable-doc
+      - --disable-programs
+    sources:
+      - type: archive
+        url: https://ffmpeg.org/releases/ffmpeg-7.0.2.tar.xz
+        sha256: 8646515b638a3ad303e23af6a3587734447cb8fc0a0c064ecdb8e95c4fd8b389
+
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dmanpage-build=disabled
+      - -Dlua=disabled
+      - -Djavascript=disabled
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.38.0
+
+  - name: liteplay
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --manifest-path Cargo.toml
+      - install -Dm755 target/release/liteplay /app/lib/liteplay/liteplay.bin
+      - |
+        cat > /app/bin/liteplay-wrapper <<'EOF'
+        #!/bin/sh
+        export LD_LIBRARY_PATH="/app/lib/liteplay:/app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        exec /app/lib/liteplay/liteplay.bin "$@"
+        EOF
+        chmod 755 /app/bin/liteplay-wrapper
+      - install -Dm644 assets/liteplay.desktop /app/share/applications/io.github.ahmad_ali_ak.LitePlay.Codecs.desktop
+      - sed -i 's|^Icon=.*|Icon=io.github.ahmad_ali_ak.LitePlay.Codecs|' /app/share/applications/io.github.ahmad_ali_ak.LitePlay.Codecs.desktop
+      - sed -i 's|^Exec=.*|Exec=liteplay-wrapper %F|' /app/share/applications/io.github.ahmad_ali_ak.LitePlay.Codecs.desktop
+      - install -Dm644 assets/liteplay.svg /app/share/icons/hicolor/scalable/apps/io.github.ahmad_ali_ak.LitePlay.Codecs.svg
+      - install -Dm644 flatpak/io.github.ahmad_ali_ak.LitePlay.metainfo.xml /app/share/metainfo/io.github.ahmad_ali_ak.LitePlay.Codecs.metainfo.xml
+      - sed -i 's|<id>io.github.ahmad_ali_ak.LitePlay</id>|<id>io.github.ahmad_ali_ak.LitePlay.Codecs</id>|' /app/share/metainfo/io.github.ahmad_ali_ak.LitePlay.Codecs.metainfo.xml
+      - sed -i 's|<name>LitePlay</name>|<name>LitePlay (With Codecs)</name>|' /app/share/metainfo/io.github.ahmad_ali_ak.LitePlay.Codecs.metainfo.xml
+      - sed -i 's|io.github.ahmad_ali_ak.LitePlay.desktop|io.github.ahmad_ali_ak.LitePlay.Codecs.desktop|' /app/share/metainfo/io.github.ahmad_ali_ak.LitePlay.Codecs.metainfo.xml
+    sources:
+      - type: dir
+        path: ..

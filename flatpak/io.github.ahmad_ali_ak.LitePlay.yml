@@ -1,0 +1,61 @@
+app-id: io.github.ahmad_ali_ak.LitePlay
+runtime: org.gnome.Platform
+runtime-version: '47'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: liteplay
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos:ro
+  - --filesystem=xdg-music:ro
+  - --filesystem=xdg-pictures
+  - --filesystem=home:ro
+  - --talk-name=org.freedesktop.ScreenSaver
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    version: '24.08'
+    add-ld-path: .
+    no-autodownload: false
+    autodelete: false
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/liteplay/cargo
+
+modules:
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dmanpage-build=disabled
+      - -Dlua=disabled
+      - -Djavascript=disabled
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.38.0
+
+  - name: liteplay
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --manifest-path Cargo.toml
+      - install -Dm755 target/release/liteplay /app/bin/liteplay
+      - install -Dm644 assets/liteplay.desktop /app/share/applications/io.github.ahmad_ali_ak.LitePlay.desktop
+      - sed -i 's|^Icon=.*|Icon=io.github.ahmad_ali_ak.LitePlay|' /app/share/applications/io.github.ahmad_ali_ak.LitePlay.desktop
+      - install -Dm644 assets/liteplay.svg /app/share/icons/hicolor/scalable/apps/io.github.ahmad_ali_ak.LitePlay.svg
+      - install -Dm644 flatpak/io.github.ahmad_ali_ak.LitePlay.metainfo.xml /app/share/metainfo/io.github.ahmad_ali_ak.LitePlay.metainfo.xml
+      - mkdir -p /app/lib/ffmpeg
+    sources:
+      - type: dir
+        path: ..

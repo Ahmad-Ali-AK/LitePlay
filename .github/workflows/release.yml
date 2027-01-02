@@ -143,3 +143,31 @@ jobs:
         with:
           files: |
             *.snap
+
+  build-flatpak:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-47
+      options: --privileged
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+
+      - name: Build lite Flatpak bundle
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          flatpak-builder --force-clean --repo=flatpak-repo flatpak-build flatpak/io.github.ahmad_ali_ak.LitePlay.yml
+          flatpak build-bundle flatpak-repo "LitePlay-${VER}-x86_64.flatpak" io.github.ahmad_ali_ak.LitePlay
+
+      - name: Build with-codecs Flatpak bundle
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          flatpak-builder --force-clean --repo=flatpak-repo-codecs flatpak-build-codecs flatpak/io.github.ahmad_ali_ak.LitePlay.with-codecs.yml
+          flatpak build-bundle flatpak-repo-codecs "LitePlay-${VER}-with-codecs-x86_64.flatpak" io.github.ahmad_ali_ak.LitePlay.Codecs
+
+      - name: Upload Flatpak bundles to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            *.flatpak
