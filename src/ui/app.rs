@@ -3488,7 +3488,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
 
-    let title = gtk_label_new(cstr("LitePlay v4.9.8").as_ptr());
+    let title = gtk_label_new(cstr("LitePlay v4.9.9").as_ptr());
     gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
     gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
     gtk_box_append(outer as *mut GtkBox, title);
@@ -3512,7 +3512,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     gtk_box_append(outer as *mut GtkBox, link);
 
     let details = [
-        ("Version", "4.9.8"),
+        ("Version", "4.9.9"),
         ("Engine", "libmpv2 + GTK4 OpenGL (bundled codecs)"),
         ("Appearance", "9 built-in themes & 5 fonts"),
         ("License", "GPL-3.0-or-later"),

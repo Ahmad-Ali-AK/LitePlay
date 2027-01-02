@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.9.9] - 2027-01-02
+
+### Fixed & Improved
+- **Windows App Icon (Taskbar, Alt+Tab, Explorer, Open With, Installer)**: Added multi-resolution `windows/liteplay.ico` (16/24/32/48/64/128/256px) generated from `liteplay.png`, embedded PE icon & `VERSIONINFO` resources via `windows/liteplay.rc` and `windows/build.rs` (when `windres` is available), added runtime `WM_SETICON` loading with `CreateIconFromResourceEx` fallback on all Windows windows/dialogs, and registered `DefaultIcon` for Windows "Open With" media associations.
+- **Author & GitHub Link in Installers (Linux + Windows)**: Updated `.deb` `DEBIAN/control` (`Maintainer`, `Homepage`, and `Description`) and Windows NSIS installer (`Welcome`, `Finish` clickable link, `BrandingText`, and Add/Remove Programs `Publisher`/`URLInfoAbout`/`HelpLink`) to display **Ahmed Ali (احمد)** and **https://github.com/Ahmad-Ali-AK/LitePlay**.
+- Bumped all Linux and Windows targets to `v4.9.9`.
+
 ## [4.9.8] - 2027-01-02
 
 ### Improved

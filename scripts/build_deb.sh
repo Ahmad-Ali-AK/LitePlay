@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="liteplay"
-VERSION="4.9.8"
+VERSION="4.9.9"
 WITH_CODECS="${WITH_CODECS:-0}"
 ARCH="$(dpkg --print-architecture)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -79,7 +79,8 @@ Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Depends: libc6${EXTRA_DEPENDS}, libgtk-4-1 (>= 4.10), libglib2.0-0t64 | libglib2.0-0, libegl1, libglx0
-Maintainer: LitePlay Contributors <noreply@example.com>
+Maintainer: Ahmed Ali (احمد) <https://github.com/Ahmad-Ali-AK/LitePlay>
+Homepage: https://github.com/Ahmad-Ali-AK/LitePlay
 Description: Lightweight VLC-like media player written in Rust
  LitePlay is a fast, minimal, bloat-free desktop media player built in Rust
  using GTK4 and libmpv. It keeps the essential playback features you expect
@@ -87,6 +88,9 @@ Description: Lightweight VLC-like media player written in Rust
  subtitles, playback speed, aspect ratio, rotation, picture adjustments,
  A-B loop, screenshots, playlists (M3U/M3U8), network streams, drag-and-drop,
  and classic hotkeys—with no telemetry, plugins, cloud feeds, or extra bloat.
+ .
+ Created by Ahmed Ali (احمد) — Made with Love 🇵🇰
+ GitHub: https://github.com/Ahmad-Ali-AK/LitePlay
 EOF
 
 cat > "$PKG_DIR/DEBIAN/postinst" <<'EOF'

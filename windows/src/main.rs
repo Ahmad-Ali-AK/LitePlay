@@ -11,7 +11,8 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-const VERSION: &str = "4.9.8";
+const VERSION: &str = "4.9.9";
+const APP_ICO: &[u8] = include_bytes!("../liteplay.ico");
 const GITHUB_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay";
 const RELEASES_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay/releases";
 
@@ -106,6 +107,11 @@ const WM_CLOSE: UINT = 0x0010;
 const WM_ERASEBKGND: UINT = 0x0014;
 const WM_GETMINMAXINFO: UINT = 0x0024;
 const WM_SETFONT: UINT = 0x0030;
+const WM_SETICON: UINT = 0x0080;
+const ICON_SMALL: WPARAM = 0;
+const ICON_BIG: WPARAM = 1;
+const IMAGE_ICON: UINT = 1;
+const LR_DEFAULTCOLOR: UINT = 0x0000;
 const WM_NCCALCSIZE: UINT = 0x0083;
 const WM_NCHITTEST: UINT = 0x0084;
 const WM_KEYDOWN: UINT = 0x0100;
@@ -468,6 +474,16 @@ extern "system" {
     fn GetWindowTextW(hWnd: HWND, lpString: *mut u16, nMaxCount: c_int) -> c_int;
     fn SendMessageW(hWnd: HWND, msg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT;
     fn LoadCursorW(hInstance: HINSTANCE, lpCursorName: *const u16) -> HCURSOR;
+    fn LoadImageW(hInst: HINSTANCE, name: *const u16, kind: UINT, cx: c_int, cy: c_int, fuLoad: UINT) -> *mut c_void;
+    fn CreateIconFromResourceEx(
+        presbits: *const u8,
+        dwResSize: DWORD,
+        fIcon: BOOL,
+        dwVer: DWORD,
+        cxDesired: c_int,
+        cyDesired: c_int,
+        Flags: UINT,
+    ) -> HICON;
     fn SetCursor(hCursor: HCURSOR) -> HCURSOR;
     fn MessageBoxW(hWnd: HWND, lpText: *const u16, lpCaption: *const u16, uType: UINT) -> c_int;
     fn CreatePopupMenu() -> HMENU;
@@ -2351,6 +2367,7 @@ unsafe fn show_about(app: &mut App) {
         WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
         dx, dy, dw, dh, app.main_hwnd, ptr::null_mut(), app.hinst, ptr::null_mut(),
     );
+    apply_window_icons(app.hinst, app.about_hwnd);
     EnableWindow(app.main_hwnd, 0);
 }
 
@@ -2367,6 +2384,7 @@ unsafe fn show_shortcuts(app: &mut App) {
         WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
         dx, dy, dw, dh, owner, ptr::null_mut(), app.hinst, ptr::null_mut(),
     );
+    apply_window_icons(app.hinst, app.shortcuts_hwnd);
 }
 
 // ============================================================
@@ -2613,6 +2631,7 @@ unsafe fn open_url_dialog(app: &mut App) {
         prc.left + (prc.w() - dw) / 2, prc.top + (prc.h() - dh) / 2, dw, dh,
         app.main_hwnd, ptr::null_mut(), app.hinst, ptr::null_mut(),
     );
+    apply_window_icons(app.hinst, dlg);
     app.url_dlg_hwnd = dlg;
     let lbl = CreateWindowExW(0, to_wide("STATIC").as_ptr(), to_wide("Enter stream URL (http / https / rtsp / udp):").as_ptr(), WS_CHILD | WS_VISIBLE, sx(app, 16), sx(app, 14), sx(app, 420), sx(app, 20), dlg, ptr::null_mut(), app.hinst, ptr::null_mut());
     let edit = CreateWindowExW(0, to_wide("EDIT").as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, sx(app, 16), sx(app, 38), sx(app, 412), sx(app, 26), dlg, ID_URL_EDIT as HMENU, app.hinst, ptr::null_mut());
@@ -3226,11 +3245,72 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
     }
 }
 
+unsafe fn load_icon_from_ico(data: &[u8], desired_px: i32) -> HICON {
+    if data.len() < 6 {
+        return ptr::null_mut();
+    }
+    let count = u16::from_le_bytes([data[4], data[5]]) as usize;
+    if count == 0 || data.len() < 6 + count * 16 {
+        return ptr::null_mut();
+    }
+    let mut best: Option<(usize, usize, i32)> = None;
+    for i in 0..count {
+        let base = 6 + i * 16;
+        let w = if data[base] == 0 { 256 } else { data[base] as i32 };
+        let size = u32::from_le_bytes([data[base + 8], data[base + 9], data[base + 10], data[base + 11]]) as usize;
+        let offset = u32::from_le_bytes([data[base + 12], data[base + 13], data[base + 14], data[base + 15]]) as usize;
+        if offset + size > data.len() {
+            continue;
+        }
+        let diff = (w - desired_px).abs();
+        let better = match best {
+            None => true,
+            Some((_, _, best_diff)) => diff < best_diff,
+        };
+        if better {
+            best = Some((offset, size, diff));
+        }
+    }
+    if let Some((offset, size, _)) = best {
+        CreateIconFromResourceEx(
+            data[offset..].as_ptr(),
+            size as DWORD,
+            1,
+            0x0003_0000,
+            desired_px,
+            desired_px,
+            LR_DEFAULTCOLOR,
+        )
+    } else {
+        ptr::null_mut()
+    }
+}
+
+unsafe fn load_app_icon(hinst: HINSTANCE, desired_px: i32) -> HICON {
+    let from_res = LoadImageW(hinst, 1 as *const u16, IMAGE_ICON, desired_px, desired_px, LR_DEFAULTCOLOR);
+    if !from_res.is_null() {
+        return from_res;
+    }
+    load_icon_from_ico(APP_ICO, desired_px)
+}
+
+unsafe fn apply_window_icons(hinst: HINSTANCE, hwnd: HWND) {
+    let big = load_app_icon(hinst, 256);
+    let small = load_app_icon(hinst, 32);
+    if !big.is_null() {
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG, big as LPARAM);
+    }
+    if !small.is_null() {
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL, small as LPARAM);
+    }
+}
+
 unsafe fn reg_class(hinst: HINSTANCE, name: &str, proc: unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT, bg: HBRUSH) -> Vec<u16> {
     let cls = to_wide(name);
+    let icon = load_app_icon(hinst, 48);
     let wc = WNDCLASSW {
         style: CS_DBLCLKS, lpfnWndProc: Some(proc), cbClsExtra: 0, cbWndExtra: 0,
-        hInstance: hinst, hIcon: ptr::null_mut(), hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+        hInstance: hinst, hIcon: icon, hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
         hbrBackground: bg, lpszMenuName: ptr::null(), lpszClassName: cls.as_ptr(),
     };
     RegisterClassW(&wc);
@@ -3269,6 +3349,7 @@ fn main() {
             x, y, w, h, ptr::null_mut(), ptr::null_mut(), hinst, ptr::null_mut(),
         );
         if hwnd.is_null() { return; }
+        apply_window_icons(hinst, hwnd);
         DragAcceptFiles(hwnd, 1);
 
         let dpi = query_window_dpi(hwnd);
