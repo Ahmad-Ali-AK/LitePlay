@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "liteplay"
-version = "4.9.7"
+version = "4.9.8"

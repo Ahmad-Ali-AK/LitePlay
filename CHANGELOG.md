@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.9.8] - 2027-01-02
+
+### Improved
+- **HD Anti-Aliased Windows Icons (GDI+) & Per-Monitor DPI Scaling**: Dynamically loaded `gdiplus.dll` for smooth anti-aliased vector rendering (`SmoothingModeAntiAlias`, round caps/joins, floating-point geometry) across all header, transport, utility, and playlist icons, rounded pills, seek/volume sliders, and play button. Enabled Per-Monitor v2 DPI awareness (`WM_DPICHANGED`) so UI scales crisply on high-DPI Windows displays.
+- **Custom Themed About & Shortcuts Dialogs (Windows)**: Replaced native `MessageBoxW` dialogs with custom GDI+ themed card dialogs featuring app info, clickable GitHub link, interactive **Auto-resume last video** checkbox, **Shortcuts**, **Check Updates**, and rounded key-badge shortcuts view.
+- **Windows NSIS Installers (Lite + With Codecs)**: Added `windows/installer.nsi` and updated `windows/build_win.sh` and `.github/workflows/release.yml` to build and attach both `LitePlay-<ver>-Setup-x64.exe` and `LitePlay-<ver>-with-codecs-Setup-x64.exe` alongside the standalone `.exe` binaries (with Start Menu/Desktop shortcuts, Add/Remove Programs uninstall entry, and "Open With" media associations).
+- Bumped all Linux and Windows targets to `v4.9.8`.
+
 ## [4.9.7] - 2027-01-01
 
 ### Changed

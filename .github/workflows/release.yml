@@ -34,7 +34,8 @@ jobs:
             pkg-config \
             dpkg-dev \
             p7zip-full \
-            mingw-w64
+            mingw-w64 \
+            nsis
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
@@ -73,11 +74,12 @@ jobs:
           chmod 0755 target/AppDir-codecs/AppRun
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/appimagetool target/AppDir-codecs "LitePlay-${VER}-with-codecs-x86_64.AppImage"
 
-      - name: Build Windows x64 executables (non-bundled + with-codecs, no zip)
+      - name: Build Windows x64 executables & NSIS installers (lite + with-codecs)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           cargo build --release --manifest-path windows/Cargo.toml --target x86_64-pc-windows-gnu
           cp windows/target/x86_64-pc-windows-gnu/release/liteplay.exe "LitePlay-${VER}-x64.exe"
+          makensis -DVERSION="${VER}" -DVARIANT="" -DEXE_PATH="${PWD}/LitePlay-${VER}-x64.exe" -DOUT_FILE="${PWD}/LitePlay-${VER}-Setup-x64.exe" windows/installer.nsi
 
           DLL_URL="$(curl -fsSL https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest \
             | grep -oE 'https://[^"]+mpv-dev-x86_64-[^"]+\.7z' | head -n 1)"
@@ -88,6 +90,7 @@ jobs:
             if [ -n "$DLL_PATH" ]; then
               LITEPLAY_LIBMPV_DLL="$DLL_PATH" cargo build --release --manifest-path windows/Cargo.toml --target x86_64-pc-windows-gnu --features bundled-codecs
               cp windows/target/x86_64-pc-windows-gnu/release/liteplay.exe "LitePlay-${VER}-with-codecs-x64.exe"
+              makensis -DVERSION="${VER}" -DVARIANT=" (With Codecs)" -DEXE_PATH="${PWD}/LitePlay-${VER}-with-codecs-x64.exe" -DOUT_FILE="${PWD}/LitePlay-${VER}-with-codecs-Setup-x64.exe" windows/installer.nsi
             fi
           fi
 

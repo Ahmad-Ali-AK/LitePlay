@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="4.9.7"
+VERSION="4.9.8"
 WIN_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$WIN_DIR/.." && pwd)"
 MINGW_ROOT="$HOME/.local/mingw-sysroot/root"
@@ -49,4 +49,15 @@ if [ -f "$LIBMPV_DLL" ]; then
     ls -lh "$REPO_DIR/LitePlay-${VERSION}-with-codecs-x64.exe"
 else
     echo "Note: $LIBMPV_DLL not found locally; skipping bundled-codecs Windows .exe (CI will fetch & build both)."
+fi
+
+if command -v makensis >/dev/null 2>&1; then
+    echo "Building NSIS installer LitePlay-${VERSION}-Setup-x64.exe..."
+    makensis -DVERSION="$VERSION" -DVARIANT="" -DEXE_PATH="$REPO_DIR/LitePlay-${VERSION}-x64.exe" -DOUT_FILE="$REPO_DIR/LitePlay-${VERSION}-Setup-x64.exe" "$WIN_DIR/installer.nsi"
+    if [ -f "$REPO_DIR/LitePlay-${VERSION}-with-codecs-x64.exe" ]; then
+        echo "Building NSIS installer LitePlay-${VERSION}-with-codecs-Setup-x64.exe..."
+        makensis -DVERSION="$VERSION" -DVARIANT=" (With Codecs)" -DEXE_PATH="$REPO_DIR/LitePlay-${VERSION}-with-codecs-x64.exe" -DOUT_FILE="$REPO_DIR/LitePlay-${VERSION}-with-codecs-Setup-x64.exe" "$WIN_DIR/installer.nsi"
+    fi
+else
+    echo "Note: makensis not found locally; skipping NSIS installers (CI will build both)."
 fi

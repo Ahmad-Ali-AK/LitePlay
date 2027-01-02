@@ -1,9 +1,9 @@
 #![windows_subsystem = "windows"]
 #![allow(non_snake_case, dead_code)]
 
-//! LitePlay for Windows (v4.9.7)
-//! Modern frameless media player built in pure Rust + Win32 UTF-16 + GDI + dynamic libmpv
-//! (zero external crates required).
+//! LitePlay for Windows (v4.9.8)
+//! Modern frameless media player built in pure Rust + Win32 UTF-16 + GDI+ HD vector UI
+//! + dynamic libmpv (zero external crates required).
 //! Created by Ahmed — Made with Love in Pakistan
 //! https://github.com/Ahmad-Ali-AK/LitePlay
 
@@ -11,14 +11,14 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-const VERSION: &str = "4.9.7";
+const VERSION: &str = "4.9.8";
 const GITHUB_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay";
 const RELEASES_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay/releases";
 
-const HEADER_H: i32 = 44;
-const CTRL_H: i32 = 76;
-const PL_HEADER_H: i32 = 38;
-const PL_DEFAULT_W: i32 = 272;
+const BASE_HEADER_H: i32 = 44;
+const BASE_CTRL_H: i32 = 76;
+const BASE_PL_HEADER_H: i32 = 40;
+const BASE_PL_DEFAULT_W: i32 = 276;
 const RESIZE_BORDER: i32 = 6;
 
 const TIMER_UI: usize = 1;
@@ -53,6 +53,13 @@ type COLORREF = u32;
 
 const fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
+}
+
+const fn argb(c: COLORREF, a: u8) -> u32 {
+    let r = c & 0xFF;
+    let g = (c >> 8) & 0xFF;
+    let b = (c >> 16) & 0xFF;
+    ((a as u32) << 24) | (r << 16) | (g << 8) | b
 }
 
 const fn blend(fg: COLORREF, bg: COLORREF, alpha: f32) -> COLORREF {
@@ -94,17 +101,17 @@ const CS_DBLCLKS: UINT = 0x0008;
 // Messages
 const WM_DESTROY: UINT = 0x0002;
 const WM_SIZE: UINT = 0x0005;
-const WM_SETFOCUS: UINT = 0x0007;
 const WM_PAINT: UINT = 0x000F;
+const WM_CLOSE: UINT = 0x0010;
 const WM_ERASEBKGND: UINT = 0x0014;
 const WM_GETMINMAXINFO: UINT = 0x0024;
+const WM_SETFONT: UINT = 0x0030;
 const WM_NCCALCSIZE: UINT = 0x0083;
 const WM_NCHITTEST: UINT = 0x0084;
 const WM_KEYDOWN: UINT = 0x0100;
 const WM_COMMAND: UINT = 0x0111;
 const WM_TIMER: UINT = 0x0113;
 const WM_CTLCOLORLISTBOX: UINT = 0x0134;
-const WM_CTLCOLOREDIT: UINT = 0x0133;
 const WM_CTLCOLORSTATIC: UINT = 0x0138;
 const WM_MOUSEMOVE: UINT = 0x0200;
 const WM_LBUTTONDOWN: UINT = 0x0201;
@@ -113,8 +120,7 @@ const WM_LBUTTONDBLCLK: UINT = 0x0203;
 const WM_MOUSEWHEEL: UINT = 0x020A;
 const WM_DROPFILES: UINT = 0x0233;
 const WM_MOUSELEAVE: UINT = 0x02A3;
-const WM_CLOSE: UINT = 0x0010;
-const WM_SETFONT: UINT = 0x0030;
+const WM_DPICHANGED: UINT = 0x02E0;
 
 // Hit test codes
 const HTCLIENT: LRESULT = 1;
@@ -135,18 +141,15 @@ const SW_MINIMIZE: c_int = 6;
 const SW_MAXIMIZE: c_int = 3;
 const SW_RESTORE: c_int = 9;
 const SW_SHOWNOACTIVATE: c_int = 4;
-const CW_USEDEFAULT: c_int = -0x8000_0000;
 
 // Virtual keys
 const VK_BACK: usize = 0x08;
-const VK_RETURN: usize = 0x0D;
 const VK_ESCAPE: usize = 0x1B;
 const VK_SPACE: usize = 0x20;
 const VK_LEFT: usize = 0x25;
 const VK_UP: usize = 0x26;
 const VK_RIGHT: usize = 0x27;
 const VK_DOWN: usize = 0x28;
-const VK_DELETE: usize = 0x2E;
 const VK_F11: usize = 0x7A;
 const VK_OEM_4: usize = 0xDB; // [
 const VK_OEM_6: usize = 0xDD; // ]
@@ -155,9 +158,7 @@ const VK_OEM_PERIOD: usize = 0xBE;
 
 // MessageBox
 const MB_OK: UINT = 0x00;
-const MB_YESNO: UINT = 0x04;
 const MB_ICONINFORMATION: UINT = 0x40;
-const IDYES: c_int = 6;
 
 // OpenFileName
 const OFN_EXPLORER: DWORD = 0x0008_0000;
@@ -167,7 +168,6 @@ const OFN_NOCHANGEDIR: DWORD = 0x0000_0008;
 
 // ListBox
 const LB_ADDSTRING: UINT = 0x0180;
-const LB_DELETESTRING: UINT = 0x0182;
 const LB_RESETCONTENT: UINT = 0x0184;
 const LB_SETCURSEL: UINT = 0x0186;
 const LB_GETCURSEL: UINT = 0x0188;
@@ -176,8 +176,6 @@ const LBN_DBLCLK: usize = 2;
 // Cursors & Stock
 const IDC_ARROW: *const u16 = 32512 as *const u16;
 const IDC_HAND: *const u16 = 32649 as *const u16;
-const NULL_BRUSH: c_int = 5;
-const NULL_PEN: c_int = 8;
 const TRANSPARENT: c_int = 1;
 const PS_SOLID: c_int = 0;
 
@@ -187,10 +185,8 @@ const DT_CENTER: UINT = 0x0001;
 const DT_RIGHT: UINT = 0x0002;
 const DT_VCENTER: UINT = 0x0004;
 const DT_SINGLELINE: UINT = 0x0020;
-const DT_NOCLIP: UINT = 0x0100;
 const DT_NOPREFIX: UINT = 0x0800;
 const DT_PATH_ELLIPSIS: UINT = 0x4000;
-const DT_END_ELLIPSIS: UINT = 0x8000;
 
 // Fonts
 const FW_NORMAL: c_int = 400;
@@ -216,7 +212,7 @@ const SWP_NOZORDER: UINT = 0x0004;
 const SWP_FRAMECHANGED: UINT = 0x0020;
 const SWP_NOACTIVATE: UINT = 0x0010;
 
-// Menu command IDs
+// Command IDs
 const CMD_OPEN_FILE: usize = 1001;
 const CMD_OPEN_FOLDER: usize = 1002;
 const CMD_OPEN_URL: usize = 1003;
@@ -270,17 +266,29 @@ const ID_URL_CANCEL: usize = 5103;
 
 const SPEED_PRESETS: &[f64] = &[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0];
 const ASPECT_PRESETS: &[(&str, &str)] = &[
-    ("Auto", "-1"),
-    ("16:9", "16:9"),
-    ("4:3", "4:3"),
-    ("21:9", "21:9"),
-    ("1:1", "1:1"),
+    ("Auto", "-1"), ("16:9", "16:9"), ("4:3", "4:3"), ("21:9", "21:9"), ("1:1", "1:1"),
 ];
 const ROTATE_PRESETS: &[(&str, &str)] = &[
-    ("0°", "0"),
-    ("90°", "90"),
-    ("180°", "180"),
-    ("270°", "270"),
+    ("0°", "0"), ("90°", "90"), ("180°", "180"), ("270°", "270"),
+];
+const SHORTCUT_ITEMS: &[(&str, &str)] = &[
+    ("Space", "Play / Pause"),
+    ("F / F11", "Toggle Fullscreen (or double-click)"),
+    ("Esc", "Exit Fullscreen / Close dialog"),
+    ("← / →", "Seek ±5s (Shift ±1s, Ctrl ±60s)"),
+    ("↑ / ↓", "Volume ±5% (or mouse wheel)"),
+    ("M", "Mute / Unmute"),
+    ("[ / ]", "Speed -0.25x / +0.25x"),
+    ("Backspace", "Reset Speed to 1.0x"),
+    (". / ,", "Frame Step Forward / Backward"),
+    ("R / Z", "Cycle Repeat / Toggle Shuffle"),
+    ("L", "Set / Clear A-B Loop"),
+    ("S", "Take Screenshot"),
+    ("V / C / B", "Subtitles Toggle / Cycle / Audio"),
+    ("P", "Toggle Playlist Sidebar"),
+    ("Ctrl+O", "Open Media File(s)"),
+    ("Ctrl+U", "Open Network Stream URL"),
+    ("Q", "Quit LitePlay"),
 ];
 
 #[repr(C)]
@@ -288,6 +296,13 @@ const ROTATE_PRESETS: &[(&str, &str)] = &[
 struct POINT {
     x: i32,
     y: i32,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct PointF {
+    x: f32,
+    y: f32,
 }
 
 #[repr(C)]
@@ -305,8 +320,8 @@ impl RECT {
     }
     fn w(&self) -> i32 { self.right - self.left }
     fn h(&self) -> i32 { self.bottom - self.top }
-    fn cx(&self) -> i32 { (self.left + self.right) / 2 }
-    fn cy(&self) -> i32 { (self.top + self.bottom) / 2 }
+    fn cx(&self) -> f32 { (self.left + self.right) as f32 * 0.5 }
+    fn cy(&self) -> f32 { (self.top + self.bottom) as f32 * 0.5 }
 }
 
 #[repr(C)]
@@ -502,18 +517,11 @@ extern "system" {
     ) -> HFONT;
     fn SelectObject(hdc: HDC, h: *mut c_void) -> *mut c_void;
     fn DeleteObject(ho: *mut c_void) -> BOOL;
-    fn GetStockObject(i: c_int) -> *mut c_void;
     fn SetBkColor(hdc: HDC, color: COLORREF) -> COLORREF;
     fn SetBkMode(hdc: HDC, mode: c_int) -> c_int;
     fn SetTextColor(hdc: HDC, color: COLORREF) -> COLORREF;
-    fn RoundRect(hdc: HDC, l: c_int, t: c_int, r: c_int, b: c_int, w: c_int, h: c_int) -> BOOL;
-    fn Rectangle(hdc: HDC, l: c_int, t: c_int, r: c_int, b: c_int) -> BOOL;
-    fn Ellipse(hdc: HDC, l: c_int, t: c_int, r: c_int, b: c_int) -> BOOL;
-    fn Polygon(hdc: HDC, apt: *const POINT, cpt: c_int) -> BOOL;
-    fn Polyline(hdc: HDC, apt: *const POINT, cpt: c_int) -> BOOL;
     fn MoveToEx(hdc: HDC, x: c_int, y: c_int, lppt: *mut POINT) -> BOOL;
     fn LineTo(hdc: HDC, x: c_int, y: c_int) -> BOOL;
-    fn Arc(hdc: HDC, l: c_int, t: c_int, r: c_int, b: c_int, x1: c_int, y1: c_int, x2: c_int, y2: c_int) -> BOOL;
     fn CreateCompatibleDC(hdc: HDC) -> HDC;
     fn DeleteDC(hdc: HDC) -> BOOL;
     fn CreateCompatibleBitmap(hdc: HDC, cx: c_int, cy: c_int) -> HBITMAP;
@@ -560,6 +568,295 @@ fn c_bytes(s: &str) -> Vec<u8> {
     let mut v = s.as_bytes().to_vec();
     v.push(0);
     v
+}
+
+// ============================================================
+// Dynamic DPI Awareness (Per-Monitor v2 with fallback)
+// ============================================================
+
+unsafe fn enable_dpi_awareness() {
+    let user32 = LoadLibraryA(b"user32.dll\0".as_ptr());
+    if user32.is_null() {
+        return;
+    }
+    let p_ctx = GetProcAddress(user32, b"SetProcessDpiAwarenessContext\0".as_ptr());
+    if !p_ctx.is_null() {
+        let f: unsafe extern "system" fn(isize) -> BOOL = std::mem::transmute(p_ctx);
+        if f(-4isize /* DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 */) != 0 {
+            return;
+        }
+    }
+    let p_old = GetProcAddress(user32, b"SetProcessDPIAware\0".as_ptr());
+    if !p_old.is_null() {
+        let f: unsafe extern "system" fn() -> BOOL = std::mem::transmute(p_old);
+        f();
+    }
+}
+
+unsafe fn query_window_dpi(hwnd: HWND) -> i32 {
+    let user32 = LoadLibraryA(b"user32.dll\0".as_ptr());
+    if !user32.is_null() {
+        let p = GetProcAddress(user32, b"GetDpiForWindow\0".as_ptr());
+        if !p.is_null() {
+            let f: unsafe extern "system" fn(HWND) -> UINT = std::mem::transmute(p);
+            let d = f(hwnd) as i32;
+            if d >= 72 {
+                return d;
+            }
+        }
+    }
+    96
+}
+
+// ============================================================
+// Dynamic GDI+ Anti-Aliased HD Vector Engine (zero extra libs!)
+// ============================================================
+
+#[repr(C)]
+struct GdiplusStartupInput {
+    gdiplus_version: u32,
+    debug_event_callback: *mut c_void,
+    suppress_background_thread: BOOL,
+    suppress_external_codecs: BOOL,
+}
+
+type GpStartupFn = unsafe extern "system" fn(*mut usize, *const GdiplusStartupInput, *mut c_void) -> i32;
+type GpShutdownFn = unsafe extern "system" fn(usize);
+type GpCreateFromHDCFn = unsafe extern "system" fn(HDC, *mut *mut c_void) -> i32;
+type GpDeleteGraphicsFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type GpSetModeFn = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+type GpCreateSolidFillFn = unsafe extern "system" fn(u32, *mut *mut c_void) -> i32;
+type GpDeleteBrushFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type GpCreatePen1Fn = unsafe extern "system" fn(u32, f32, i32, *mut *mut c_void) -> i32;
+type GpDeletePenFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type GpSetPenCapFn = unsafe extern "system" fn(*mut c_void, i32) -> i32;
+type GpDrawLineFn = unsafe extern "system" fn(*mut c_void, *mut c_void, f32, f32, f32, f32) -> i32;
+type GpDrawLinesFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *const PointF, c_int) -> i32;
+type GpDrawArcFn = unsafe extern "system" fn(*mut c_void, *mut c_void, f32, f32, f32, f32, f32, f32) -> i32;
+type GpDrawEllipseFn = unsafe extern "system" fn(*mut c_void, *mut c_void, f32, f32, f32, f32) -> i32;
+type GpFillEllipseFn = unsafe extern "system" fn(*mut c_void, *mut c_void, f32, f32, f32, f32) -> i32;
+type GpFillPolygonFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *const PointF, c_int, i32) -> i32;
+type GpCreatePathFn = unsafe extern "system" fn(i32, *mut *mut c_void) -> i32;
+type GpDeletePathFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type GpAddPathArcFn = unsafe extern "system" fn(*mut c_void, f32, f32, f32, f32, f32, f32) -> i32;
+type GpClosePathFigureFn = unsafe extern "system" fn(*mut c_void) -> i32;
+type GpFillPathFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void) -> i32;
+type GpDrawPathFn = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut c_void) -> i32;
+
+struct GdiPlus {
+    token: usize,
+    shutdown: GpShutdownFn,
+    create_from_hdc: GpCreateFromHDCFn,
+    delete_graphics: GpDeleteGraphicsFn,
+    set_smoothing_mode: GpSetModeFn,
+    set_pixel_offset_mode: GpSetModeFn,
+    create_solid_fill: GpCreateSolidFillFn,
+    delete_brush: GpDeleteBrushFn,
+    create_pen1: GpCreatePen1Fn,
+    delete_pen: GpDeletePenFn,
+    set_pen_start_cap: GpSetPenCapFn,
+    set_pen_end_cap: GpSetPenCapFn,
+    set_pen_line_join: GpSetPenCapFn,
+    draw_line: GpDrawLineFn,
+    draw_lines: GpDrawLinesFn,
+    draw_arc: GpDrawArcFn,
+    draw_ellipse: GpDrawEllipseFn,
+    fill_ellipse: GpFillEllipseFn,
+    fill_polygon: GpFillPolygonFn,
+    create_path: GpCreatePathFn,
+    delete_path: GpDeletePathFn,
+    add_path_arc: GpAddPathArcFn,
+    close_path_figure: GpClosePathFigureFn,
+    fill_path: GpFillPathFn,
+    draw_path: GpDrawPathFn,
+}
+
+impl GdiPlus {
+    unsafe fn load() -> Option<Self> {
+        let dll = LoadLibraryA(b"gdiplus.dll\0".as_ptr());
+        if dll.is_null() {
+            return None;
+        }
+        macro_rules! sym {
+            ($name:literal) => {{
+                let p = GetProcAddress(dll, concat!($name, "\0").as_ptr());
+                if p.is_null() { return None; }
+                std::mem::transmute(p)
+            }};
+        }
+        let startup: GpStartupFn = sym!("GdiplusStartup");
+        let input = GdiplusStartupInput {
+            gdiplus_version: 1,
+            debug_event_callback: ptr::null_mut(),
+            suppress_background_thread: 0,
+            suppress_external_codecs: 0,
+        };
+        let mut token: usize = 0;
+        if startup(&mut token, &input, ptr::null_mut()) != 0 {
+            return None;
+        }
+        Some(Self {
+            token,
+            shutdown: sym!("GdiplusShutdown"),
+            create_from_hdc: sym!("GdipCreateFromHDC"),
+            delete_graphics: sym!("GdipDeleteGraphics"),
+            set_smoothing_mode: sym!("GdipSetSmoothingMode"),
+            set_pixel_offset_mode: sym!("GdipSetPixelOffsetMode"),
+            create_solid_fill: sym!("GdipCreateSolidFill"),
+            delete_brush: sym!("GdipDeleteBrush"),
+            create_pen1: sym!("GdipCreatePen1"),
+            delete_pen: sym!("GdipDeletePen"),
+            set_pen_start_cap: sym!("GdipSetPenStartCap"),
+            set_pen_end_cap: sym!("GdipSetPenEndCap"),
+            set_pen_line_join: sym!("GdipSetPenLineJoin"),
+            draw_line: sym!("GdipDrawLine"),
+            draw_lines: sym!("GdipDrawLines"),
+            draw_arc: sym!("GdipDrawArc"),
+            draw_ellipse: sym!("GdipDrawEllipse"),
+            fill_ellipse: sym!("GdipFillEllipse"),
+            fill_polygon: sym!("GdipFillPolygon"),
+            create_path: sym!("GdipCreatePath"),
+            delete_path: sym!("GdipDeletePath"),
+            add_path_arc: sym!("GdipAddPathArc"),
+            close_path_figure: sym!("GdipClosePathFigure"),
+            fill_path: sym!("GdipFillPath"),
+            draw_path: sym!("GdipDrawPath"),
+        })
+    }
+
+    unsafe fn begin(&self, hdc: HDC) -> *mut c_void {
+        let mut g = ptr::null_mut();
+        (self.create_from_hdc)(hdc, &mut g);
+        if !g.is_null() {
+            (self.set_smoothing_mode)(g, 4); // SmoothingModeAntiAlias
+            (self.set_pixel_offset_mode)(g, 4); // PixelOffsetModeHalf (crisp vectors)
+        }
+        g
+    }
+
+    unsafe fn end(&self, g: *mut c_void) {
+        if !g.is_null() {
+            (self.delete_graphics)(g);
+        }
+    }
+
+    unsafe fn pen(&self, color: COLORREF, alpha: u8, width: f32) -> *mut c_void {
+        let mut p = ptr::null_mut();
+        (self.create_pen1)(argb(color, alpha), width, 2 /* UnitPixel */, &mut p);
+        if !p.is_null() {
+            (self.set_pen_start_cap)(p, 2); // LineCapRound
+            (self.set_pen_end_cap)(p, 2); // LineCapRound
+            (self.set_pen_line_join)(p, 2); // LineJoinRound
+        }
+        p
+    }
+
+    unsafe fn brush(&self, color: COLORREF, alpha: u8) -> *mut c_void {
+        let mut b = ptr::null_mut();
+        (self.create_solid_fill)(argb(color, alpha), &mut b);
+        b
+    }
+
+    unsafe fn round_rect(&self, g: *mut c_void, rc: &RECT, radius: f32, fill: Option<(COLORREF, u8)>, stroke: Option<(COLORREF, u8, f32)>) {
+        if g.is_null() { return; }
+        let x = rc.left as f32;
+        let y = rc.top as f32;
+        let w = (rc.w() as f32).max(1.0);
+        let h = (rc.h() as f32).max(1.0);
+        let d = (radius * 2.0).min(w).min(h);
+        if d <= 0.5 {
+            if let Some((c, a)) = fill {
+                let b = self.brush(c, a);
+                let mut path = ptr::null_mut();
+                (self.create_path)(0, &mut path);
+                let pts = [
+                    PointF { x, y }, PointF { x: x + w, y },
+                    PointF { x: x + w, y: y + h }, PointF { x, y: y + h },
+                ];
+                (self.fill_polygon)(g, b, pts.as_ptr(), 4, 0);
+                if !path.is_null() { (self.delete_path)(path); }
+                (self.delete_brush)(b);
+            }
+            if let Some((c, a, sw)) = stroke {
+                let p = self.pen(c, a, sw);
+                let pts = [
+                    PointF { x, y }, PointF { x: x + w, y },
+                    PointF { x: x + w, y: y + h }, PointF { x, y: y + h },
+                    PointF { x, y },
+                ];
+                (self.draw_lines)(g, p, pts.as_ptr(), 5);
+                (self.delete_pen)(p);
+            }
+            return;
+        }
+        let mut path = ptr::null_mut();
+        (self.create_path)(0, &mut path);
+        if path.is_null() { return; }
+        (self.add_path_arc)(path, x, y, d, d, 180.0, 90.0);
+        (self.add_path_arc)(path, x + w - d, y, d, d, 270.0, 90.0);
+        (self.add_path_arc)(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
+        (self.add_path_arc)(path, x, y + h - d, d, d, 90.0, 90.0);
+        (self.close_path_figure)(path);
+        if let Some((c, a)) = fill {
+            let b = self.brush(c, a);
+            (self.fill_path)(g, b, path);
+            (self.delete_brush)(b);
+        }
+        if let Some((c, a, sw)) = stroke {
+            let p = self.pen(c, a, sw);
+            (self.draw_path)(g, p, path);
+            (self.delete_pen)(p);
+        }
+        (self.delete_path)(path);
+    }
+
+    unsafe fn circle(&self, g: *mut c_void, cx: f32, cy: f32, r: f32, fill: Option<(COLORREF, u8)>, stroke: Option<(COLORREF, u8, f32)>) {
+        if g.is_null() { return; }
+        if let Some((c, a)) = fill {
+            let b = self.brush(c, a);
+            (self.fill_ellipse)(g, b, cx - r, cy - r, r * 2.0, r * 2.0);
+            (self.delete_brush)(b);
+        }
+        if let Some((c, a, sw)) = stroke {
+            let p = self.pen(c, a, sw);
+            (self.draw_ellipse)(g, p, cx - r, cy - r, r * 2.0, r * 2.0);
+            (self.delete_pen)(p);
+        }
+    }
+
+    unsafe fn line(&self, g: *mut c_void, x1: f32, y1: f32, x2: f32, y2: f32, c: COLORREF, w: f32) {
+        let p = self.pen(c, 255, w);
+        (self.draw_line)(g, p, x1, y1, x2, y2);
+        (self.delete_pen)(p);
+    }
+
+    unsafe fn lines(&self, g: *mut c_void, pts: &[PointF], c: COLORREF, w: f32) {
+        let p = self.pen(c, 255, w);
+        (self.draw_lines)(g, p, pts.as_ptr(), pts.len() as c_int);
+        (self.delete_pen)(p);
+    }
+
+    unsafe fn fill_poly(&self, g: *mut c_void, pts: &[PointF], c: COLORREF) {
+        let b = self.brush(c, 255);
+        (self.fill_polygon)(g, b, pts.as_ptr(), pts.len() as c_int, 0);
+        (self.delete_brush)(b);
+    }
+
+    unsafe fn arc(&self, g: *mut c_void, cx: f32, cy: f32, r: f32, start: f32, sweep: f32, c: COLORREF, w: f32) {
+        let p = self.pen(c, 255, w);
+        (self.draw_arc)(g, p, cx - r, cy - r, r * 2.0, r * 2.0, start, sweep);
+        (self.delete_pen)(p);
+    }
+}
+
+impl Drop for GdiPlus {
+    fn drop(&mut self) {
+        unsafe {
+            if self.token != 0 {
+                (self.shutdown)(self.token);
+            }
+        }
+    }
 }
 
 // ============================================================
@@ -659,7 +956,7 @@ struct Config {
     theme_idx: usize,
     font_idx: usize,
     volume: f64,
-    repeat_mode: u8, // 0 = Off, 1 = All, 2 = One
+    repeat_mode: u8,
     shuffle: bool,
     auto_resume: bool,
     last_file: String,
@@ -669,7 +966,7 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme_idx: 7, // Diriyah Gold (warm dark/amber default matching screenshot!)
+            theme_idx: 7, // Diriyah Gold
             font_idx: 0,
             volume: 80.0,
             repeat_mode: 0,
@@ -694,44 +991,19 @@ fn config_path() -> PathBuf {
 impl Config {
     fn load() -> Self {
         let mut cfg = Self::default();
-        let Ok(content) = std::fs::read_to_string(config_path()) else {
-            return cfg;
-        };
+        let Ok(content) = std::fs::read_to_string(config_path()) else { return cfg; };
         for line in content.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
-            let k = k.trim();
-            let v = v.trim();
+            let (k, v) = (k.trim(), v.trim());
             match k {
-                "theme" => {
-                    if let Some(i) = THEMES.iter().position(|t| t.id == v) {
-                        cfg.theme_idx = i;
-                    }
-                }
-                "font" => {
-                    if let Some(i) = FONTS.iter().position(|f| f.id == v) {
-                        cfg.font_idx = i;
-                    }
-                }
-                "volume" => {
-                    if let Ok(x) = v.parse::<f64>() {
-                        cfg.volume = x.clamp(0.0, 150.0);
-                    }
-                }
-                "repeat" => {
-                    cfg.repeat_mode = match v {
-                        "all" | "1" => 1,
-                        "one" | "2" => 2,
-                        _ => 0,
-                    };
-                }
+                "theme" => if let Some(i) = THEMES.iter().position(|t| t.id == v) { cfg.theme_idx = i; },
+                "font" => if let Some(i) = FONTS.iter().position(|f| f.id == v) { cfg.font_idx = i; },
+                "volume" => if let Ok(x) = v.parse::<f64>() { cfg.volume = x.clamp(0.0, 150.0); },
+                "repeat" => cfg.repeat_mode = match v { "all" | "1" => 1, "one" | "2" => 2, _ => 0 },
                 "shuffle" => cfg.shuffle = v == "1" || v == "true",
                 "auto_resume" => cfg.auto_resume = v == "1" || v == "true",
                 "last_file" => cfg.last_file = v.to_string(),
-                "last_pos" => {
-                    if let Ok(x) = v.parse::<f64>() {
-                        cfg.last_pos = x.max(0.0);
-                    }
-                }
+                "last_pos" => if let Ok(x) = v.parse::<f64>() { cfg.last_pos = x.max(0.0); },
                 _ => {}
             }
         }
@@ -739,11 +1011,7 @@ impl Config {
     }
 
     fn save(&self) {
-        let rep = match self.repeat_mode {
-            1 => "all",
-            2 => "one",
-            _ => "off",
-        };
+        let rep = match self.repeat_mode { 1 => "all", 2 => "one", _ => "off" };
         let text = format!(
             "theme={}\nfont={}\nvolume={:.0}\nrepeat={}\nshuffle={}\nauto_resume={}\nlast_file={}\nlast_pos={:.1}\n",
             THEMES[self.theme_idx].id,
@@ -775,7 +1043,7 @@ type MpvCmdFn = unsafe extern "C" fn(*mut MpvHandle, *const *const c_char) -> c_
 
 struct TrackInfo {
     id: i32,
-    kind: String, // "audio" | "sub"
+    kind: String,
     label: String,
     selected: bool,
 }
@@ -817,35 +1085,25 @@ impl Mpv {
     unsafe fn load_and_create(video_hwnd: HWND, init_vol: f64) -> Option<Self> {
         let mut dll: HMODULE = ptr::null_mut();
         #[cfg(feature = "bundled-codecs")]
-        {
-            dll = load_embedded_libmpv();
-        }
+        { dll = load_embedded_libmpv(); }
         if dll.is_null() {
             for name in [b"libmpv-2.dll\0".as_ptr(), b"mpv-2.dll\0".as_ptr(), b"mpv-1.dll\0".as_ptr()] {
                 dll = LoadLibraryA(name);
-                if !dll.is_null() {
-                    break;
-                }
+                if !dll.is_null() { break; }
             }
         }
-        if dll.is_null() {
-            return None;
-        }
+        if dll.is_null() { return None; }
         let get = |sym: &[u8]| -> *mut c_void { GetProcAddress(dll, sym.as_ptr()) };
-        let p_create = get(b"mpv_create\0");
-        let p_init = get(b"mpv_initialize\0");
-        let p_destroy = get(b"mpv_terminate_destroy\0");
-        let p_set_opt = get(b"mpv_set_option_string\0");
-        let p_set_prop = get(b"mpv_set_property_string\0");
-        let p_get_prop = get(b"mpv_get_property_string\0");
-        let p_free = get(b"mpv_free\0");
-        let p_cmd = get(b"mpv_command\0");
+        let (p_create, p_init, p_destroy, p_set_opt, p_set_prop, p_get_prop, p_free, p_cmd) = (
+            get(b"mpv_create\0"), get(b"mpv_initialize\0"), get(b"mpv_terminate_destroy\0"),
+            get(b"mpv_set_option_string\0"), get(b"mpv_set_property_string\0"),
+            get(b"mpv_get_property_string\0"), get(b"mpv_free\0"), get(b"mpv_command\0"),
+        );
         if p_create.is_null() || p_init.is_null() || p_destroy.is_null() || p_set_opt.is_null()
             || p_set_prop.is_null() || p_get_prop.is_null() || p_free.is_null() || p_cmd.is_null()
         {
             return None;
         }
-
         let create: MpvCreateFn = std::mem::transmute(p_create);
         let init: MpvInitFn = std::mem::transmute(p_init);
         let destroy: MpvDestroyFn = std::mem::transmute(p_destroy);
@@ -856,9 +1114,7 @@ impl Mpv {
         let command: MpvCmdFn = std::mem::transmute(p_cmd);
 
         let handle = create();
-        if handle.is_null() {
-            return None;
-        }
+        if handle.is_null() { return None; }
 
         let wid = CString::new((video_hwnd as usize).to_string()).unwrap();
         let vol = CString::new(format!("{:.0}", init_vol.clamp(0.0, 150.0))).unwrap();
@@ -888,7 +1144,6 @@ impl Mpv {
             destroy(handle);
             return None;
         }
-
         Some(Self { handle, destroy, set_opt, set_prop, get_prop, free, command })
     }
 
@@ -908,9 +1163,7 @@ impl Mpv {
     unsafe fn get_str(&self, key: &str) -> Option<String> {
         let k = CString::new(key).ok()?;
         let p = (self.get_prop)(self.handle, k.as_ptr());
-        if p.is_null() {
-            return None;
-        }
+        if p.is_null() { return None; }
         let s = CStr::from_ptr(p).to_string_lossy().into_owned();
         (self.free)(p as *mut c_void);
         Some(s)
@@ -920,21 +1173,10 @@ impl Mpv {
         self.get_str(key)?.parse::<f64>().ok()
     }
 
-    unsafe fn osd(&self, msg: &str) {
-        self.cmd(&["show-text", msg, "1600"]);
-    }
-
-    unsafe fn toggle_pause(&self) {
-        self.cmd(&["cycle", "pause"]);
-    }
-
-    unsafe fn seek_rel(&self, sec: f64) {
-        self.cmd(&["seek", &format!("{sec:.1}"), "relative"]);
-    }
-
-    unsafe fn seek_abs(&self, sec: f64) {
-        self.cmd(&["seek", &format!("{sec:.2}"), "absolute"]);
-    }
+    unsafe fn osd(&self, msg: &str) { self.cmd(&["show-text", msg, "1600"]); }
+    unsafe fn toggle_pause(&self) { self.cmd(&["cycle", "pause"]); }
+    unsafe fn seek_rel(&self, sec: f64) { self.cmd(&["seek", &format!("{sec:.1}"), "relative"]); }
+    unsafe fn seek_abs(&self, sec: f64) { self.cmd(&["seek", &format!("{sec:.2}"), "absolute"]); }
 
     unsafe fn adjust_eq(&self, prop: &str, delta: i32) {
         let cur = self.get_f64(prop).unwrap_or(0.0) as i32;
@@ -948,9 +1190,7 @@ impl Mpv {
         let mut out = Vec::new();
         for i in 0..count {
             let kind = self.get_str(&format!("track-list/{i}/type")).unwrap_or_default();
-            if kind != "audio" && kind != "sub" {
-                continue;
-            }
+            if kind != "audio" && kind != "sub" { continue; }
             let id = self.get_f64(&format!("track-list/{i}/id")).unwrap_or(0.0) as i32;
             let title = self.get_str(&format!("track-list/{i}/title")).unwrap_or_default();
             let lang = self.get_str(&format!("track-list/{i}/lang")).unwrap_or_default();
@@ -970,9 +1210,7 @@ impl Mpv {
 impl Drop for Mpv {
     fn drop(&mut self) {
         unsafe {
-            if !self.handle.is_null() {
-                (self.destroy)(self.handle);
-            }
+            if !self.handle.is_null() { (self.destroy)(self.handle); }
         }
     }
 }
@@ -984,48 +1222,18 @@ impl Drop for Mpv {
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum BtnId {
     None,
-    // Header
-    HdrOpenFile,
-    HdrOpenFolder,
-    HdrOpenUrl,
-    HdrTheme,
-    HdrAbout,
-    HdrHelp,
-    HdrPlaylist,
-    HdrMenu,
-    HdrMin,
-    HdrMax,
-    HdrClose,
-    // Control bar
-    SeekBar,
-    TimeRight,
-    Prev,
-    Rewind,
-    Play,
-    Forward,
-    Next,
-    Stop,
-    Repeat,
-    Shuffle,
-    Sub,
-    Speed,
-    AbLoop,
-    Screenshot,
-    Mute,
-    VolSlider,
-    Fullscreen,
-    // Playlist header
-    PlAdd,
-    PlFolder,
-    PlClear,
-    PlClose,
+    HdrOpenFile, HdrOpenFolder, HdrOpenUrl, HdrTheme, HdrAbout, HdrHelp,
+    HdrPlaylist, HdrMenu, HdrMin, HdrMax, HdrClose,
+    SeekBar, TimeRight,
+    Prev, Rewind, Play, Forward, Next, Stop, Repeat, Shuffle,
+    Sub, Speed, AbLoop, Screenshot, Mute, VolSlider, Fullscreen,
+    PlAdd, PlFolder, PlClear, PlClose,
+    AboutAutoResume, AboutGithub, AboutShortcuts, AboutUpdates, AboutClose,
+    ScClose,
 }
 
 #[derive(Copy, Clone)]
-struct HitBox {
-    id: BtnId,
-    rc: RECT,
-}
+struct HitBox { id: BtnId, rc: RECT }
 
 // ============================================================
 // App State
@@ -1033,6 +1241,8 @@ struct HitBox {
 
 struct App {
     hinst: HINSTANCE,
+    dpi: i32,
+    gp: Option<GdiPlus>,
     main_hwnd: HWND,
     header_hwnd: HWND,
     video_hwnd: HWND,
@@ -1042,32 +1252,35 @@ struct App {
     list_hwnd: HWND,
     url_dlg_hwnd: HWND,
     url_edit_hwnd: HWND,
+    about_hwnd: HWND,
+    shortcuts_hwnd: HWND,
 
-    // GDI fonts
     font_ui: HFONT,
     font_title: HFONT,
+    font_big: HFONT,
     font_small: HFONT,
     font_mono: HFONT,
     font_badge: HFONT,
     bg_brush: HBRUSH,
     panel_brush: HBRUSH,
 
-    // Hit boxes
     hdr_hits: Vec<HitBox>,
     ctrl_hits: Vec<HitBox>,
     pl_hits: Vec<HitBox>,
+    about_hits: Vec<HitBox>,
+    sc_hits: Vec<HitBox>,
     seek_rc: RECT,
     vol_rc: RECT,
 
-    // Hover & drag state
     hdr_hover: BtnId,
     ctrl_hover: BtnId,
     pl_hover: BtnId,
+    about_hover: BtnId,
+    sc_hover: BtnId,
     dragging_seek: bool,
     dragging_vol: bool,
     drag_pos: f64,
 
-    // Playback state
     cfg: Config,
     playlist: Vec<String>,
     current: usize,
@@ -1079,13 +1292,12 @@ struct App {
     muted: bool,
     speed: f64,
     sub_visible: bool,
-    ab_state: u8, // 0 = off, 1 = A set, 2 = A-B active
+    ab_state: u8,
     show_remaining: bool,
     aspect_idx: usize,
     rotate_idx: usize,
     rng_state: u64,
 
-    // UI state
     playlist_visible: bool,
     fullscreen: bool,
     fs_controls_hidden: bool,
@@ -1097,58 +1309,49 @@ struct App {
 
 static mut APP: *mut App = ptr::null_mut();
 
-fn theme(app: &App) -> &'static Theme {
-    &THEMES[app.cfg.theme_idx % THEMES.len()]
-}
+fn theme(app: &App) -> &'static Theme { &THEMES[app.cfg.theme_idx % THEMES.len()] }
+fn sx(app: &App, px: i32) -> i32 { (px * app.dpi + 48) / 96 }
+fn sf(app: &App, px: f32) -> f32 { px * (app.dpi as f32 / 96.0) }
 
 fn format_time(sec: f64) -> String {
     let total = sec.max(0.0) as u64;
-    let h = total / 3600;
-    let m = (total % 3600) / 60;
-    let s = total % 60;
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}")
-    } else {
-        format!("{m:02}:{s:02}")
-    }
+    let (h, m, s) = (total / 3600, (total % 3600) / 60, total % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
 }
 
 fn is_media_file(path: &Path) -> bool {
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else { return false };
     matches!(
         ext.to_ascii_lowercase().as_str(),
-        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm" | "flv" | "m4v" | "ts" | "mts" | "mpg"
-            | "mpeg" | "3gp" | "ogv" | "mp3" | "flac" | "wav" | "ogg" | "opus" | "m4a" | "aac"
-            | "wma"
+        "mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm" | "flv" | "m4v" | "ts" | "mts"
+            | "mpg" | "mpeg" | "3gp" | "ogv" | "mp3" | "flac" | "wav" | "ogg" | "opus"
+            | "m4a" | "aac" | "wma"
     )
 }
 
 unsafe fn rebuild_fonts_and_brushes(app: &mut App) {
     let face = to_wide(FONTS[app.cfg.font_idx % FONTS.len()].face);
     let mono_face = to_wide("Consolas");
-
-    for f in [app.font_ui, app.font_title, app.font_small, app.font_mono, app.font_badge] {
-        if !f.is_null() {
-            DeleteObject(f);
-        }
+    for f in [app.font_ui, app.font_title, app.font_big, app.font_small, app.font_mono, app.font_badge] {
+        if !f.is_null() { DeleteObject(f); }
     }
+    let dpi = app.dpi;
     let mk = |h: i32, w: i32, f: &[u16]| {
-        CreateFontW(h, 0, 0, 0, w, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, f.as_ptr())
+        let px = (h * dpi + 48) / 96;
+        CreateFontW(-px, 0, 0, 0, w, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, f.as_ptr())
     };
-    app.font_ui = mk(-13, FW_NORMAL, &face);
-    app.font_title = mk(-14, FW_SEMIBOLD, &face);
-    app.font_small = mk(-11, FW_BOLD, &face);
-    app.font_badge = mk(-11, FW_BOLD, &face);
-    app.font_mono = mk(-12, FW_NORMAL, &mono_face);
+    app.font_ui = mk(13, FW_NORMAL, &face);
+    app.font_title = mk(14, FW_SEMIBOLD, &face);
+    app.font_big = mk(22, FW_BOLD, &face);
+    app.font_small = mk(11, FW_BOLD, &face);
+    app.font_badge = mk(10, FW_BOLD, &face);
+    app.font_mono = mk(12, FW_NORMAL, &mono_face);
 
     let th = theme(app);
     if !app.bg_brush.is_null() { DeleteObject(app.bg_brush); }
     if !app.panel_brush.is_null() { DeleteObject(app.panel_brush); }
     app.bg_brush = CreateSolidBrush(th.bg);
     app.panel_brush = CreateSolidBrush(th.panel);
-
     if !app.list_hwnd.is_null() {
         SendMessageW(app.list_hwnd, WM_SETFONT, app.font_ui as WPARAM, 1);
     }
@@ -1159,6 +1362,8 @@ unsafe fn repaint_ui(app: &App) {
     InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
     InvalidateRect(app.pl_hdr_hwnd, ptr::null(), 0);
     InvalidateRect(app.list_hwnd, ptr::null(), 1);
+    if !app.about_hwnd.is_null() { InvalidateRect(app.about_hwnd, ptr::null(), 0); }
+    if !app.shortcuts_hwnd.is_null() { InvalidateRect(app.shortcuts_hwnd, ptr::null(), 0); }
 }
 
 unsafe fn apply_theme(app: &mut App, idx: usize) {
@@ -1181,23 +1386,22 @@ unsafe fn layout(app: &App) {
     GetClientRect(app.main_hwnd, &mut rc);
     let w = rc.w().max(200);
     let h = rc.h().max(200);
-
     let hide_chrome = app.fullscreen && app.fs_controls_hidden;
-    let hdr_h = if hide_chrome { 0 } else { HEADER_H };
-    let ctrl_h = if hide_chrome { 0 } else { CTRL_H };
-    let pl_w = if app.playlist_visible && !app.fullscreen { PL_DEFAULT_W.min(w / 2) } else { 0 };
+    let hdr_h = if hide_chrome { 0 } else { sx(app, BASE_HEADER_H) };
+    let ctrl_h = if hide_chrome { 0 } else { sx(app, BASE_CTRL_H) };
+    let pl_hdr_h = sx(app, BASE_PL_HEADER_H);
+    let pl_w = if app.playlist_visible && !app.fullscreen { sx(app, BASE_PL_DEFAULT_W).min(w / 2) } else { 0 };
     let mid_h = (h - hdr_h - ctrl_h).max(60);
     let vid_w = (w - pl_w).max(100);
 
     MoveWindow(app.header_hwnd, 0, 0, w, hdr_h, 1);
     ShowWindow(app.header_hwnd, if hdr_h > 0 { SW_SHOWNOACTIVATE } else { SW_HIDE });
-
     MoveWindow(app.video_hwnd, 0, hdr_h, vid_w, mid_h, 1);
 
     if pl_w > 0 {
         MoveWindow(app.pl_hwnd, vid_w, hdr_h, pl_w, mid_h, 1);
-        MoveWindow(app.pl_hdr_hwnd, 0, 0, pl_w, PL_HEADER_H, 1);
-        MoveWindow(app.list_hwnd, 0, PL_HEADER_H, pl_w, (mid_h - PL_HEADER_H).max(20), 1);
+        MoveWindow(app.pl_hdr_hwnd, 0, 0, pl_w, pl_hdr_h, 1);
+        MoveWindow(app.list_hwnd, 0, pl_hdr_h, pl_w, (mid_h - pl_hdr_h).max(20), 1);
         ShowWindow(app.pl_hwnd, SW_SHOWNOACTIVATE);
     } else {
         ShowWindow(app.pl_hwnd, SW_HIDE);
@@ -1208,7 +1412,7 @@ unsafe fn layout(app: &App) {
 }
 
 // ============================================================
-// GDI Drawing Helpers & Vector Icons
+// Drawing Helpers (HD GDI+ Anti-Aliased Vector Icons!)
 // ============================================================
 
 unsafe fn fill_rect_color(hdc: HDC, rc: &RECT, color: COLORREF) {
@@ -1217,55 +1421,7 @@ unsafe fn fill_rect_color(hdc: HDC, rc: &RECT, color: COLORREF) {
     DeleteObject(br);
 }
 
-unsafe fn draw_round_rect(hdc: HDC, rc: &RECT, radius: i32, fill: Option<COLORREF>, border: Option<(COLORREF, i32)>) {
-    let br = match fill {
-        Some(c) => CreateSolidBrush(c),
-        None => GetStockObject(NULL_BRUSH) as HBRUSH,
-    };
-    let pen = match border {
-        Some((c, w)) => CreatePen(PS_SOLID, w, c),
-        None => GetStockObject(NULL_PEN) as HPEN,
-    };
-    let old_b = SelectObject(hdc, br);
-    let old_p = SelectObject(hdc, pen);
-    RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius, radius);
-    SelectObject(hdc, old_b);
-    SelectObject(hdc, old_p);
-    if fill.is_some() { DeleteObject(br); }
-    if border.is_some() { DeleteObject(pen); }
-}
-
-unsafe fn draw_circle(hdc: HDC, cx: i32, cy: i32, r: i32, fill: Option<COLORREF>, border: Option<(COLORREF, i32)>) {
-    let br = match fill {
-        Some(c) => CreateSolidBrush(c),
-        None => GetStockObject(NULL_BRUSH) as HBRUSH,
-    };
-    let pen = match border {
-        Some((c, w)) => CreatePen(PS_SOLID, w, c),
-        None => GetStockObject(NULL_PEN) as HPEN,
-    };
-    let old_b = SelectObject(hdc, br);
-    let old_p = SelectObject(hdc, pen);
-    Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
-    SelectObject(hdc, old_b);
-    SelectObject(hdc, old_p);
-    if fill.is_some() { DeleteObject(br); }
-    if border.is_some() { DeleteObject(pen); }
-}
-
-unsafe fn draw_poly(hdc: HDC, pts: &[POINT], fill: COLORREF) {
-    let br = CreateSolidBrush(fill);
-    let pen = CreatePen(PS_SOLID, 1, fill);
-    let old_b = SelectObject(hdc, br);
-    let old_p = SelectObject(hdc, pen);
-    Polygon(hdc, pts.as_ptr(), pts.len() as c_int);
-    SelectObject(hdc, old_b);
-    SelectObject(hdc, old_p);
-    DeleteObject(br);
-    DeleteObject(pen);
-}
-
-unsafe fn draw_line(hdc: HDC, x1: i32, y1: i32, x2: i32, y2: i32, color: COLORREF, width: i32) {
+unsafe fn draw_line_gdi(hdc: HDC, x1: i32, y1: i32, x2: i32, y2: i32, color: COLORREF, width: i32) {
     let pen = CreatePen(PS_SOLID, width, color);
     let old_p = SelectObject(hdc, pen);
     MoveToEx(hdc, x1, y1, ptr::null_mut());
@@ -1283,255 +1439,269 @@ unsafe fn draw_text_utf16(hdc: HDC, text: &str, mut rc: RECT, color: COLORREF, f
     SelectObject(hdc, old_f);
 }
 
-unsafe fn draw_icon(hdc: HDC, id: BtnId, rc: &RECT, col: COLORREF, accent_fg: COLORREF) {
+unsafe fn draw_icon_hd(app: &App, gp: &GdiPlus, g: *mut c_void, id: BtnId, rc: &RECT, col: COLORREF, accent_fg: COLORREF) {
     let cx = rc.cx();
     let cy = rc.cy();
+    let s = sf(app, 1.0);
+    let sw = (1.7 * s).max(1.4);
+
     match id {
         BtnId::HdrOpenFile => {
-            // Document icon with folded corner
-            let p = [
-                POINT { x: cx - 5, y: cy - 7 },
-                POINT { x: cx + 1, y: cy - 7 },
-                POINT { x: cx + 5, y: cy - 3 },
-                POINT { x: cx + 5, y: cy + 7 },
-                POINT { x: cx - 5, y: cy + 7 },
-                POINT { x: cx - 5, y: cy - 7 },
+            let pts = [
+                PointF { x: cx - 5.5 * s, y: cy - 7.0 * s },
+                PointF { x: cx + 1.5 * s, y: cy - 7.0 * s },
+                PointF { x: cx + 5.5 * s, y: cy - 3.0 * s },
+                PointF { x: cx + 5.5 * s, y: cy + 7.0 * s },
+                PointF { x: cx - 5.5 * s, y: cy + 7.0 * s },
+                PointF { x: cx - 5.5 * s, y: cy - 7.0 * s },
             ];
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let old_p = SelectObject(hdc, pen);
-            Polyline(hdc, p.as_ptr(), p.len() as c_int);
-            MoveToEx(hdc, cx + 1, cy - 7, ptr::null_mut());
-            LineTo(hdc, cx + 1, cy - 3);
-            LineTo(hdc, cx + 5, cy - 3);
-            SelectObject(hdc, old_p);
-            DeleteObject(pen);
+            gp.lines(g, &pts, col, sw);
+            gp.lines(g, &[
+                PointF { x: cx + 1.5 * s, y: cy - 7.0 * s },
+                PointF { x: cx + 1.5 * s, y: cy - 3.0 * s },
+                PointF { x: cx + 5.5 * s, y: cy - 3.0 * s },
+            ], col, sw);
         }
         BtnId::HdrOpenFolder | BtnId::PlFolder => {
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let br = GetStockObject(NULL_BRUSH) as HBRUSH;
-            let old_p = SelectObject(hdc, pen);
-            let old_b = SelectObject(hdc, br);
             let pts = [
-                POINT { x: cx - 7, y: cy - 5 },
-                POINT { x: cx - 2, y: cy - 5 },
-                POINT { x: cx, y: cy - 3 },
-                POINT { x: cx + 7, y: cy - 3 },
-                POINT { x: cx + 7, y: cy + 6 },
-                POINT { x: cx - 7, y: cy + 6 },
-                POINT { x: cx - 7, y: cy - 5 },
+                PointF { x: cx - 7.0 * s, y: cy - 5.0 * s },
+                PointF { x: cx - 2.0 * s, y: cy - 5.0 * s },
+                PointF { x: cx + 0.0 * s, y: cy - 2.8 * s },
+                PointF { x: cx + 7.0 * s, y: cy - 2.8 * s },
+                PointF { x: cx + 7.0 * s, y: cy + 5.8 * s },
+                PointF { x: cx - 7.0 * s, y: cy + 5.8 * s },
+                PointF { x: cx - 7.0 * s, y: cy - 5.0 * s },
             ];
-            Polyline(hdc, pts.as_ptr(), pts.len() as c_int);
-            SelectObject(hdc, old_p);
-            SelectObject(hdc, old_b);
-            DeleteObject(pen);
+            gp.lines(g, &pts, col, sw);
         }
         BtnId::HdrOpenUrl => {
-            // Wifi / Stream signal icon
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let old_p = SelectObject(hdc, pen);
-            Arc(hdc, cx - 8, cy - 4, cx + 8, cy + 12, cx + 7, cy - 1, cx - 7, cy - 1);
-            Arc(hdc, cx - 5, cy - 1, cx + 5, cy + 9, cx + 4, cy + 1, cx - 4, cy + 1);
-            SelectObject(hdc, old_p);
-            DeleteObject(pen);
-            draw_circle(hdc, cx, cy + 4, 2, Some(col), None);
+            gp.arc(g, cx, cy + 4.5 * s, 9.2 * s, 215.0, 110.0, col, sw);
+            gp.arc(g, cx, cy + 4.5 * s, 5.6 * s, 215.0, 110.0, col, sw);
+            gp.circle(g, cx, cy + 4.5 * s, 1.7 * s, Some((col, 255)), None);
         }
         BtnId::HdrTheme => {
-            // Palette / color dot icon
-            draw_circle(hdc, cx, cy, 7, None, Some((col, 2)));
-            draw_circle(hdc, cx - 2, cy - 2, 1, Some(col), None);
-            draw_circle(hdc, cx + 2, cy - 2, 1, Some(col), None);
-            draw_circle(hdc, cx - 2, cy + 2, 1, Some(col), None);
-            draw_circle(hdc, cx + 3, cy + 2, 1, Some(col), None);
+            gp.circle(g, cx, cy, 7.2 * s, None, Some((col, 255, sw)));
+            for (dx, dy) in [(-2.6, -2.2), (2.4, -2.2), (-2.6, 2.2), (2.8, 1.8)] {
+                gp.circle(g, cx + dx * s, cy + dy * s, 1.3 * s, Some((col, 255)), None);
+            }
         }
         BtnId::HdrHelp => {
-            // Bulb icon
-            draw_circle(hdc, cx, cy - 2, 5, None, Some((col, 2)));
-            draw_line(hdc, cx - 3, cy + 5, cx + 3, cy + 5, col, 2);
-            draw_line(hdc, cx - 2, cy + 7, cx + 2, cy + 7, col, 2);
+            gp.arc(g, cx, cy - 2.0 * s, 5.2 * s, 130.0, 280.0, col, sw);
+            gp.line(g, cx - 2.8 * s, cy + 2.4 * s, cx - 2.2 * s, cy + 4.8 * s, col, sw);
+            gp.line(g, cx + 2.8 * s, cy + 2.4 * s, cx + 2.2 * s, cy + 4.8 * s, col, sw);
+            gp.line(g, cx - 2.5 * s, cy + 5.2 * s, cx + 2.5 * s, cy + 5.2 * s, col, sw);
+            gp.line(g, cx - 1.8 * s, cy + 7.5 * s, cx + 1.8 * s, cy + 7.5 * s, col, sw);
         }
         BtnId::HdrPlaylist => {
-            for dy in [-4, 0, 4] {
-                draw_circle(hdc, cx - 6, cy + dy, 1, Some(col), None);
-                draw_line(hdc, cx - 2, cy + dy, cx + 7, cy + dy, col, 2);
+            for dy in [-4.5, 0.0, 4.5] {
+                gp.circle(g, cx - 6.2 * s, cy + dy * s, 1.2 * s, Some((col, 255)), None);
+                gp.line(g, cx - 2.5 * s, cy + dy * s, cx + 7.0 * s, cy + dy * s, col, sw);
             }
         }
         BtnId::HdrMenu => {
-            for dy in [-5, 0, 5] {
-                draw_line(hdc, cx - 7, cy + dy, cx + 7, cy + dy, col, 2);
+            for dy in [-5.0, 0.0, 5.0] {
+                gp.line(g, cx - 6.8 * s, cy + dy * s, cx + 6.8 * s, cy + dy * s, col, sw);
             }
         }
         BtnId::HdrMin => {
-            draw_line(hdc, cx - 5, cy + 1, cx + 5, cy + 1, col, 1);
+            gp.line(g, cx - 5.2 * s, cy + 0.5 * s, cx + 5.2 * s, cy + 0.5 * s, col, (1.3 * s).max(1.1));
         }
         BtnId::HdrMax => {
-            let r = RECT { left: cx - 5, top: cy - 5, right: cx + 5, bottom: cy + 5 };
-            draw_round_rect(hdc, &r, 0, None, Some((col, 1)));
+            let r = RECT {
+                left: (cx - 5.0 * s) as i32, top: (cy - 5.0 * s) as i32,
+                right: (cx + 5.0 * s) as i32, bottom: (cy + 5.0 * s) as i32,
+            };
+            gp.round_rect(g, &r, 1.5 * s, None, Some((col, 255, (1.3 * s).max(1.1))));
         }
         BtnId::HdrClose | BtnId::PlClose => {
-            draw_line(hdc, cx - 5, cy - 5, cx + 5, cy + 5, col, 2);
-            draw_line(hdc, cx + 5, cy - 5, cx - 5, cy + 5, col, 2);
+            let w = (1.5 * s).max(1.3);
+            gp.line(g, cx - 4.8 * s, cy - 4.8 * s, cx + 4.8 * s, cy + 4.8 * s, col, w);
+            gp.line(g, cx + 4.8 * s, cy - 4.8 * s, cx - 4.8 * s, cy + 4.8 * s, col, w);
         }
         BtnId::Prev => {
-            draw_line(hdc, cx - 6, cy - 6, cx - 6, cy + 6, col, 2);
-            draw_poly(hdc, &[
-                POINT { x: cx + 5, y: cy - 6 },
-                POINT { x: cx - 4, y: cy },
-                POINT { x: cx + 5, y: cy + 6 },
+            gp.line(g, cx - 6.0 * s, cy - 6.0 * s, cx - 6.0 * s, cy + 6.0 * s, col, 2.0 * s);
+            gp.fill_poly(g, &[
+                PointF { x: cx + 5.5 * s, y: cy - 6.2 * s },
+                PointF { x: cx - 3.8 * s, y: cy },
+                PointF { x: cx + 5.5 * s, y: cy + 6.2 * s },
             ], col);
         }
         BtnId::Next => {
-            draw_line(hdc, cx + 6, cy - 6, cx + 6, cy + 6, col, 2);
-            draw_poly(hdc, &[
-                POINT { x: cx - 5, y: cy - 6 },
-                POINT { x: cx + 4, y: cy },
-                POINT { x: cx - 5, y: cy + 6 },
+            gp.line(g, cx + 6.0 * s, cy - 6.0 * s, cx + 6.0 * s, cy + 6.0 * s, col, 2.0 * s);
+            gp.fill_poly(g, &[
+                PointF { x: cx - 5.5 * s, y: cy - 6.2 * s },
+                PointF { x: cx + 3.8 * s, y: cy },
+                PointF { x: cx - 5.5 * s, y: cy + 6.2 * s },
             ], col);
         }
         BtnId::Rewind => {
-            draw_poly(hdc, &[
-                POINT { x: cx, y: cy - 5 },
-                POINT { x: cx - 7, y: cy },
-                POINT { x: cx, y: cy + 5 },
+            gp.fill_poly(g, &[
+                PointF { x: cx + 0.2 * s, y: cy - 5.4 * s },
+                PointF { x: cx - 7.0 * s, y: cy },
+                PointF { x: cx + 0.2 * s, y: cy + 5.4 * s },
             ], col);
-            draw_poly(hdc, &[
-                POINT { x: cx + 7, y: cy - 5 },
-                POINT { x: cx, y: cy },
-                POINT { x: cx + 7, y: cy + 5 },
+            gp.fill_poly(g, &[
+                PointF { x: cx + 7.2 * s, y: cy - 5.4 * s },
+                PointF { x: cx + 0.0 * s, y: cy },
+                PointF { x: cx + 7.2 * s, y: cy + 5.4 * s },
             ], col);
         }
         BtnId::Forward => {
-            draw_poly(hdc, &[
-                POINT { x: cx - 7, y: cy - 5 },
-                POINT { x: cx, y: cy },
-                POINT { x: cx - 7, y: cy + 5 },
+            gp.fill_poly(g, &[
+                PointF { x: cx - 7.2 * s, y: cy - 5.4 * s },
+                PointF { x: cx + 0.0 * s, y: cy },
+                PointF { x: cx - 7.2 * s, y: cy + 5.4 * s },
             ], col);
-            draw_poly(hdc, &[
-                POINT { x: cx, y: cy - 5 },
-                POINT { x: cx + 7, y: cy },
-                POINT { x: cx, y: cy + 5 },
+            gp.fill_poly(g, &[
+                PointF { x: cx - 0.2 * s, y: cy - 5.4 * s },
+                PointF { x: cx + 7.0 * s, y: cy },
+                PointF { x: cx - 0.2 * s, y: cy + 5.4 * s },
             ], col);
         }
         BtnId::Play => {
-            // Draws inside the prominent accent circle using accent_fg!
-            let paused = !APP.is_null() && (*APP).paused;
-            if paused {
-                draw_poly(hdc, &[
-                    POINT { x: cx - 4, y: cy - 7 },
-                    POINT { x: cx + 7, y: cy },
-                    POINT { x: cx - 4, y: cy + 7 },
+            if app.paused {
+                gp.fill_poly(g, &[
+                    PointF { x: cx - 4.2 * s, y: cy - 7.2 * s },
+                    PointF { x: cx + 7.4 * s, y: cy },
+                    PointF { x: cx - 4.2 * s, y: cy + 7.2 * s },
                 ], accent_fg);
             } else {
-                let l = RECT { left: cx - 5, top: cy - 7, right: cx - 1, bottom: cy + 7 };
-                let r = RECT { left: cx + 1, top: cy - 7, right: cx + 5, bottom: cy + 7 };
-                fill_rect_color(hdc, &l, accent_fg);
-                fill_rect_color(hdc, &r, accent_fg);
+                let l = RECT {
+                    left: (cx - 5.2 * s) as i32, top: (cy - 6.8 * s) as i32,
+                    right: (cx - 1.3 * s) as i32, bottom: (cy + 6.8 * s) as i32,
+                };
+                let r = RECT {
+                    left: (cx + 1.3 * s) as i32, top: (cy - 6.8 * s) as i32,
+                    right: (cx + 5.2 * s) as i32, bottom: (cy + 6.8 * s) as i32,
+                };
+                gp.round_rect(g, &l, 1.5 * s, Some((accent_fg, 255)), None);
+                gp.round_rect(g, &r, 1.5 * s, Some((accent_fg, 255)), None);
             }
         }
         BtnId::Stop => {
-            let r = RECT { left: cx - 5, top: cy - 5, right: cx + 5, bottom: cy + 5 };
-            draw_round_rect(hdc, &r, 2, Some(col), None);
+            let r = RECT {
+                left: (cx - 5.2 * s) as i32, top: (cy - 5.2 * s) as i32,
+                right: (cx + 5.2 * s) as i32, bottom: (cy + 5.2 * s) as i32,
+            };
+            gp.round_rect(g, &r, 2.2 * s, Some((col, 255)), None);
         }
         BtnId::Repeat => {
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let old_p = SelectObject(hdc, pen);
-            MoveToEx(hdc, cx - 6, cy - 3, ptr::null_mut());
-            LineTo(hdc, cx + 5, cy - 3);
-            MoveToEx(hdc, cx + 3, cy - 6, ptr::null_mut());
-            LineTo(hdc, cx + 6, cy - 3);
-            LineTo(hdc, cx + 3, cy);
-            MoveToEx(hdc, cx + 6, cy + 3, ptr::null_mut());
-            LineTo(hdc, cx - 5, cy + 3);
-            MoveToEx(hdc, cx - 3, cy, ptr::null_mut());
-            LineTo(hdc, cx - 6, cy + 3);
-            LineTo(hdc, cx - 3, cy + 6);
-            SelectObject(hdc, old_p);
-            DeleteObject(pen);
-            if !APP.is_null() && (*APP).cfg.repeat_mode == 2 {
-                let badge = RECT { left: cx + 2, top: cy - 10, right: cx + 12, bottom: cy };
-                draw_text_utf16(hdc, "1", badge, col, (*APP).font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            }
+            gp.lines(g, &[
+                PointF { x: cx - 6.5 * s, y: cy - 1.5 * s },
+                PointF { x: cx - 6.5 * s, y: cy - 3.6 * s },
+                PointF { x: cx + 5.8 * s, y: cy - 3.6 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx + 3.2 * s, y: cy - 6.2 * s },
+                PointF { x: cx + 6.0 * s, y: cy - 3.6 * s },
+                PointF { x: cx + 3.2 * s, y: cy - 1.0 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx + 6.5 * s, y: cy + 1.5 * s },
+                PointF { x: cx + 6.5 * s, y: cy + 3.6 * s },
+                PointF { x: cx - 5.8 * s, y: cy + 3.6 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx - 3.2 * s, y: cy + 1.0 * s },
+                PointF { x: cx - 6.0 * s, y: cy + 3.6 * s },
+                PointF { x: cx - 3.2 * s, y: cy + 6.2 * s },
+            ], col, sw);
         }
         BtnId::Shuffle => {
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let old_p = SelectObject(hdc, pen);
-            MoveToEx(hdc, cx - 7, cy - 4, ptr::null_mut());
-            LineTo(hdc, cx - 2, cy - 4);
-            LineTo(hdc, cx + 3, cy + 4);
-            LineTo(hdc, cx + 7, cy + 4);
-            MoveToEx(hdc, cx - 7, cy + 4, ptr::null_mut());
-            LineTo(hdc, cx - 2, cy + 4);
-            LineTo(hdc, cx + 3, cy - 4);
-            LineTo(hdc, cx + 7, cy - 4);
-            MoveToEx(hdc, cx + 4, cy - 6, ptr::null_mut());
-            LineTo(hdc, cx + 7, cy - 4);
-            LineTo(hdc, cx + 4, cy - 1);
-            MoveToEx(hdc, cx + 4, cy + 1, ptr::null_mut());
-            LineTo(hdc, cx + 7, cy + 4);
-            LineTo(hdc, cx + 4, cy + 6);
-            SelectObject(hdc, old_p);
-            DeleteObject(pen);
+            gp.lines(g, &[
+                PointF { x: cx - 7.0 * s, y: cy - 4.0 * s },
+                PointF { x: cx - 2.2 * s, y: cy - 4.0 * s },
+                PointF { x: cx + 2.4 * s, y: cy + 4.0 * s },
+                PointF { x: cx + 7.0 * s, y: cy + 4.0 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx - 7.0 * s, y: cy + 4.0 * s },
+                PointF { x: cx - 2.2 * s, y: cy + 4.0 * s },
+                PointF { x: cx + 2.4 * s, y: cy - 4.0 * s },
+                PointF { x: cx + 7.0 * s, y: cy - 4.0 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx + 4.6 * s, y: cy - 6.2 * s },
+                PointF { x: cx + 7.2 * s, y: cy - 4.0 * s },
+                PointF { x: cx + 4.6 * s, y: cy - 1.8 * s },
+            ], col, sw);
+            gp.lines(g, &[
+                PointF { x: cx + 4.6 * s, y: cy + 1.8 * s },
+                PointF { x: cx + 7.2 * s, y: cy + 4.0 * s },
+                PointF { x: cx + 4.6 * s, y: cy + 6.2 * s },
+            ], col, sw);
         }
         BtnId::Sub => {
-            let r = RECT { left: cx - 8, top: cy - 6, right: cx + 8, bottom: cy + 6 };
-            draw_round_rect(hdc, &r, 3, None, Some((col, 2)));
-            draw_line(hdc, cx - 5, cy + 1, cx + 1, cy + 1, col, 2);
-            draw_line(hdc, cx + 3, cy + 1, cx + 5, cy + 1, col, 2);
-            draw_line(hdc, cx - 5, cy + 3, cx + 5, cy + 3, col, 1);
+            let r = RECT {
+                left: (cx - 8.2 * s) as i32, top: (cy - 5.8 * s) as i32,
+                right: (cx + 8.2 * s) as i32, bottom: (cy + 5.8 * s) as i32,
+            };
+            gp.round_rect(g, &r, 2.8 * s, None, Some((col, 255, sw)));
+            gp.line(g, cx - 4.8 * s, cy + 1.2 * s, cx + 0.8 * s, cy + 1.2 * s, col, sw);
+            gp.line(g, cx + 2.8 * s, cy + 1.2 * s, cx + 4.8 * s, cy + 1.2 * s, col, sw);
+            gp.line(g, cx - 4.8 * s, cy + 3.4 * s, cx + 4.8 * s, cy + 3.4 * s, col, (1.2 * s).max(1.0));
         }
         BtnId::Screenshot => {
-            let r = RECT { left: cx - 7, top: cy - 4, right: cx + 7, bottom: cy + 6 };
-            draw_round_rect(hdc, &r, 3, None, Some((col, 2)));
-            draw_line(hdc, cx - 3, cy - 6, cx + 3, cy - 6, col, 2);
-            draw_circle(hdc, cx, cy + 1, 3, None, Some((col, 2)));
+            let r = RECT {
+                left: (cx - 7.5 * s) as i32, top: (cy - 4.2 * s) as i32,
+                right: (cx + 7.5 * s) as i32, bottom: (cy + 6.2 * s) as i32,
+            };
+            gp.round_rect(g, &r, 2.8 * s, None, Some((col, 255, sw)));
+            gp.lines(g, &[
+                PointF { x: cx - 3.6 * s, y: cy - 4.2 * s },
+                PointF { x: cx - 2.0 * s, y: cy - 6.6 * s },
+                PointF { x: cx + 2.0 * s, y: cy - 6.6 * s },
+                PointF { x: cx + 3.6 * s, y: cy - 4.2 * s },
+            ], col, sw);
+            gp.circle(g, cx, cy + 1.0 * s, 2.9 * s, None, Some((col, 255, sw)));
         }
         BtnId::Mute => {
-            draw_poly(hdc, &[
-                POINT { x: cx - 7, y: cy - 3 },
-                POINT { x: cx - 3, y: cy - 3 },
-                POINT { x: cx + 1, y: cy - 6 },
-                POINT { x: cx + 1, y: cy + 6 },
-                POINT { x: cx - 3, y: cy + 3 },
-                POINT { x: cx - 7, y: cy + 3 },
+            gp.fill_poly(g, &[
+                PointF { x: cx - 7.2 * s, y: cy - 2.8 * s },
+                PointF { x: cx - 3.4 * s, y: cy - 2.8 * s },
+                PointF { x: cx + 0.8 * s, y: cy - 6.2 * s },
+                PointF { x: cx + 0.8 * s, y: cy + 6.2 * s },
+                PointF { x: cx - 3.4 * s, y: cy + 2.8 * s },
+                PointF { x: cx - 7.2 * s, y: cy + 2.8 * s },
             ], col);
-            let muted = !APP.is_null() && (*APP).muted;
-            if muted {
-                draw_line(hdc, cx + 3, cy - 3, cx + 8, cy + 3, rgb(230, 80, 80), 2);
-                draw_line(hdc, cx + 8, cy - 3, cx + 3, cy + 3, rgb(230, 80, 80), 2);
+            if app.muted || app.cfg.volume <= 0.5 {
+                let err = rgb(235, 85, 85);
+                gp.line(g, cx + 3.4 * s, cy - 2.8 * s, cx + 8.0 * s, cy + 2.8 * s, err, sw);
+                gp.line(g, cx + 8.0 * s, cy - 2.8 * s, cx + 3.4 * s, cy + 2.8 * s, err, sw);
             } else {
-                let pen = CreatePen(PS_SOLID, 2, col);
-                let old_p = SelectObject(hdc, pen);
-                Arc(hdc, cx - 1, cy - 4, cx + 6, cy + 4, cx + 4, cy + 4, cx + 4, cy - 4);
-                Arc(hdc, cx - 2, cy - 7, cx + 9, cy + 7, cx + 7, cy + 6, cx + 7, cy - 6);
-                SelectObject(hdc, old_p);
-                DeleteObject(pen);
+                gp.arc(g, cx + 1.0 * s, cy, 4.0 * s, -48.0, 96.0, col, sw);
+                if app.cfg.volume > 50.0 {
+                    gp.arc(g, cx + 1.0 * s, cy, 7.0 * s, -48.0, 96.0, col, sw);
+                }
             }
         }
         BtnId::Fullscreen => {
-            let pen = CreatePen(PS_SOLID, 2, col);
-            let old_p = SelectObject(hdc, pen);
-            // 4 corners
-            MoveToEx(hdc, cx - 7, cy - 3, ptr::null_mut()); LineTo(hdc, cx - 7, cy - 7); LineTo(hdc, cx - 3, cy - 7);
-            MoveToEx(hdc, cx + 3, cy - 7, ptr::null_mut()); LineTo(hdc, cx + 7, cy - 7); LineTo(hdc, cx + 7, cy - 3);
-            MoveToEx(hdc, cx - 7, cy + 3, ptr::null_mut()); LineTo(hdc, cx - 7, cy + 7); LineTo(hdc, cx - 3, cy + 7);
-            MoveToEx(hdc, cx + 3, cy + 7, ptr::null_mut()); LineTo(hdc, cx + 7, cy + 7); LineTo(hdc, cx + 7, cy + 3);
-            SelectObject(hdc, old_p);
-            DeleteObject(pen);
+            let d = 7.0 * s;
+            let k = 3.2 * s;
+            gp.lines(g, &[PointF { x: cx - d, y: cy - k }, PointF { x: cx - d, y: cy - d }, PointF { x: cx - k, y: cy - d }], col, sw);
+            gp.lines(g, &[PointF { x: cx + k, y: cy - d }, PointF { x: cx + d, y: cy - d }, PointF { x: cx + d, y: cy - k }], col, sw);
+            gp.lines(g, &[PointF { x: cx - d, y: cy + k }, PointF { x: cx - d, y: cy + d }, PointF { x: cx - k, y: cy + d }], col, sw);
+            gp.lines(g, &[PointF { x: cx + k, y: cy + d }, PointF { x: cx + d, y: cy + d }, PointF { x: cx + d, y: cy + k }], col, sw);
         }
         BtnId::PlAdd => {
-            draw_line(hdc, cx - 5, cy, cx + 5, cy, col, 2);
-            draw_line(hdc, cx, cy - 5, cx, cy + 5, col, 2);
+            gp.line(g, cx - 5.2 * s, cy, cx + 5.2 * s, cy, col, sw);
+            gp.line(g, cx, cy - 5.2 * s, cx, cy + 5.2 * s, col, sw);
         }
         BtnId::PlClear => {
-            let r = RECT { left: cx - 4, top: cy - 4, right: cx + 4, bottom: cy + 6 };
-            draw_round_rect(hdc, &r, 2, None, Some((col, 2)));
-            draw_line(hdc, cx - 6, cy - 5, cx + 6, cy - 5, col, 2);
+            let r = RECT {
+                left: (cx - 4.5 * s) as i32, top: (cy - 3.5 * s) as i32,
+                right: (cx + 4.5 * s) as i32, bottom: (cy + 6.0 * s) as i32,
+            };
+            gp.round_rect(g, &r, 1.8 * s, None, Some((col, 255, sw)));
+            gp.line(g, cx - 6.2 * s, cy - 4.2 * s, cx + 6.2 * s, cy - 4.2 * s, col, sw);
+            gp.line(g, cx - 2.0 * s, cy - 6.4 * s, cx + 2.0 * s, cy - 6.4 * s, col, sw);
         }
         _ => {}
     }
 }
 
 // ============================================================
-// Custom Double-Buffered Paint: Header Bar
+// Double-Buffered Paints: Header, Control Bar, Playlist Header
 // ============================================================
 
 unsafe fn paint_header(app: &mut App, hwnd: HWND) {
@@ -1539,12 +1709,8 @@ unsafe fn paint_header(app: &mut App, hwnd: HWND) {
     let hdc = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     GetClientRect(hwnd, &mut rc);
-    let w = rc.w();
-    let h = rc.h();
-    if w <= 0 || h <= 0 {
-        EndPaint(hwnd, &ps);
-        return;
-    }
+    let (w, h) = (rc.w(), rc.h());
+    if w <= 0 || h <= 0 { EndPaint(hwnd, &ps); return; }
 
     let mem = CreateCompatibleDC(hdc);
     let bmp = CreateCompatibleBitmap(hdc, w, h);
@@ -1552,111 +1718,101 @@ unsafe fn paint_header(app: &mut App, hwnd: HWND) {
 
     let th = theme(app);
     fill_rect_color(mem, &rc, th.surface);
-    draw_line(mem, 0, h - 1, w, h - 1, th.border, 1);
+    draw_line_gdi(mem, 0, h - 1, w, h - 1, th.border, 1);
+
+    let gp_ptr = app.gp.as_ref().map(|gp| gp as *const GdiPlus);
+    let g = gp_ptr.map(|gp| (*gp).begin(mem)).unwrap_or(ptr::null_mut());
 
     app.hdr_hits.clear();
     let cy = h / 2;
-    let bh = 30;
+    let bh = sx(app, 30);
+    let bw = sx(app, 34);
     let top = cy - bh / 2;
+    let rad = sf(app, 7.0);
 
     // Left icons
-    let mut lx = 8;
+    let mut lx = sx(app, 8);
     for id in [BtnId::HdrOpenFile, BtnId::HdrOpenFolder, BtnId::HdrOpenUrl] {
-        let br = RECT { left: lx, top, right: lx + 34, bottom: top + bh };
-        if app.hdr_hover == id {
-            draw_round_rect(mem, &br, 8, Some(th.hover), None);
+        let br = RECT { left: lx, top, right: lx + bw, bottom: top + bh };
+        if let Some(gp) = gp_ptr {
+            if app.hdr_hover == id { (*gp).round_rect(g, &br, rad, Some((th.hover, 255)), None); }
+            draw_icon_hd(app, &*gp, g, id, &br, th.text, th.accent_fg);
         }
-        draw_icon(mem, id, &br, th.text, th.accent_fg);
         app.hdr_hits.push(HitBox { id, rc: br });
-        lx += 36;
+        lx += bw + sx(app, 2);
     }
 
-    // Right icons (laid out right-to-left)
-    let mut rx = w - 4;
+    // Right icons
+    let mut rx = w;
+    let win_bw = sx(app, 42);
     for id in [BtnId::HdrClose, BtnId::HdrMax, BtnId::HdrMin] {
-        let br = RECT { left: rx - 38, top: 0, right: rx, bottom: h - 1 };
-        if app.hdr_hover == id {
-            let bg = if id == BtnId::HdrClose { rgb(200, 42, 42) } else { th.hover };
-            fill_rect_color(mem, &br, bg);
+        let br = RECT { left: rx - win_bw, top: 0, right: rx, bottom: h - 1 };
+        let is_hot = app.hdr_hover == id;
+        if is_hot {
+            fill_rect_color(mem, &br, if id == BtnId::HdrClose { rgb(208, 42, 42) } else { th.hover });
         }
-        let ic = if app.hdr_hover == id && id == BtnId::HdrClose { rgb(255, 255, 255) } else { th.text };
-        draw_icon(mem, id, &br, ic, th.accent_fg);
+        if let Some(gp) = gp_ptr {
+            let ic = if is_hot && id == BtnId::HdrClose { rgb(255, 255, 255) } else { th.text };
+            draw_icon_hd(app, &*gp, g, id, &br, ic, th.accent_fg);
+        }
         app.hdr_hits.push(HitBox { id, rc: br });
-        rx -= 38;
+        rx -= win_bw;
     }
-    rx -= 6;
+    rx -= sx(app, 6);
     for id in [BtnId::HdrMenu, BtnId::HdrPlaylist, BtnId::HdrHelp] {
-        let br = RECT { left: rx - 34, top, right: rx, bottom: top + bh };
+        let br = RECT { left: rx - bw, top, right: rx, bottom: top + bh };
         let active = id == BtnId::HdrPlaylist && app.playlist_visible;
-        if active {
-            draw_round_rect(mem, &br, 8, Some(blend(th.accent, th.surface, 0.22)), None);
-        } else if app.hdr_hover == id {
-            draw_round_rect(mem, &br, 8, Some(th.hover), None);
+        if let Some(gp) = gp_ptr {
+            if active {
+                (*gp).round_rect(g, &br, rad, Some((th.accent, 52)), None);
+            } else if app.hdr_hover == id {
+                (*gp).round_rect(g, &br, rad, Some((th.hover, 255)), None);
+            }
+            draw_icon_hd(app, &*gp, g, id, &br, if active { th.accent } else { th.text }, th.accent_fg);
         }
-        draw_icon(mem, id, &br, if active { th.accent } else { th.text }, th.accent_fg);
         app.hdr_hits.push(HitBox { id, rc: br });
-        rx -= 36;
+        rx -= bw + sx(app, 2);
     }
-    // About text button
-    let about_rc = RECT { left: rx - 54, top, right: rx, bottom: top + bh };
-    if app.hdr_hover == BtnId::HdrAbout {
-        draw_round_rect(mem, &about_rc, 8, Some(th.hover), None);
+
+    // About button
+    let about_w = sx(app, 54);
+    let about_rc = RECT { left: rx - about_w, top, right: rx, bottom: top + bh };
+    if let Some(gp) = gp_ptr {
+        if app.hdr_hover == BtnId::HdrAbout { (*gp).round_rect(g, &about_rc, rad, Some((th.hover, 255)), None); }
     }
     draw_text_utf16(mem, "About", about_rc, th.text, app.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     app.hdr_hits.push(HitBox { id: BtnId::HdrAbout, rc: about_rc });
-    rx -= 58;
+    rx -= about_w + sx(app, 4);
 
     // Theme palette button
-    let th_rc = RECT { left: rx - 34, top, right: rx, bottom: top + bh };
-    if app.hdr_hover == BtnId::HdrTheme {
-        draw_round_rect(mem, &th_rc, 8, Some(th.hover), None);
+    let th_rc = RECT { left: rx - bw, top, right: rx, bottom: top + bh };
+    if let Some(gp) = gp_ptr {
+        if app.hdr_hover == BtnId::HdrTheme { (*gp).round_rect(g, &th_rc, rad, Some((th.hover, 255)), None); }
+        draw_icon_hd(app, &*gp, g, BtnId::HdrTheme, &th_rc, th.accent, th.accent_fg);
     }
-    draw_icon(mem, BtnId::HdrTheme, &th_rc, th.accent, th.accent_fg);
     app.hdr_hits.push(HitBox { id: BtnId::HdrTheme, rc: th_rc });
-    rx -= 40;
+    rx -= bw + sx(app, 8);
 
-    // Center: Title + Media Badge pill
-    let avail_l = lx + 8;
-    let avail_r = rx - 8;
-    if avail_r > avail_l + 60 {
-        let mut badge_w = 0;
-        let show_badge = !app.media_badge.is_empty() && (avail_r - avail_l) > 220;
-        if show_badge {
-            badge_w = (app.media_badge.len() as i32 * 6 + 22).clamp(64, 128);
-        }
-        let title_r = avail_r - if show_badge { badge_w + 10 } else { 0 };
-        let title_text = if app.current_title.is_empty() {
-            format!("LitePlay v{VERSION}")
-        } else {
-            app.current_title.clone()
-        };
+    // Center title + media badge
+    let avail_l = lx + sx(app, 8);
+    let avail_r = rx - sx(app, 8);
+    if avail_r > avail_l + sx(app, 60) {
+        let show_badge = !app.media_badge.is_empty() && (avail_r - avail_l) > sx(app, 220);
+        let badge_w = if show_badge { (app.media_badge.len() as i32 * sx(app, 6) + sx(app, 20)).clamp(sx(app, 68), sx(app, 136)) } else { 0 };
+        let title_r = avail_r - if show_badge { badge_w + sx(app, 10) } else { 0 };
+        let title_text = if app.current_title.is_empty() { format!("LitePlay v{VERSION}") } else { app.current_title.clone() };
         let title_rc = RECT { left: avail_l, top: 0, right: title_r, bottom: h };
-        draw_text_utf16(
-            mem,
-            &title_text,
-            title_rc,
-            th.text,
-            app.font_title,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS,
-        );
+        draw_text_utf16(mem, &title_text, title_rc, th.text, app.font_title, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS);
         if show_badge {
-            let brc = RECT {
-                left: title_r + 6,
-                top: cy - 10,
-                right: title_r + 6 + badge_w,
-                bottom: cy + 10,
-            };
-            draw_round_rect(
-                mem,
-                &brc,
-                16,
-                Some(blend(th.accent, th.surface, 0.14)),
-                Some((blend(th.accent, th.surface, 0.45), 1)),
-            );
+            let brc = RECT { left: title_r + sx(app, 4), top: cy - sx(app, 10), right: title_r + sx(app, 4) + badge_w, bottom: cy + sx(app, 10) };
+            if let Some(gp) = gp_ptr {
+                (*gp).round_rect(g, &brc, sf(app, 10.0), Some((th.accent, 36)), Some((th.accent, 110, sf(app, 1.0))));
+            }
             draw_text_utf16(mem, &app.media_badge, brc, th.accent, app.font_badge, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
     }
 
+    if let Some(gp) = gp_ptr { (*gp).end(g); }
     BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old_bmp);
     DeleteObject(bmp);
@@ -1664,21 +1820,13 @@ unsafe fn paint_header(app: &mut App, hwnd: HWND) {
     EndPaint(hwnd, &ps);
 }
 
-// ============================================================
-// Custom Double-Buffered Paint: Bottom Control Bar
-// ============================================================
-
 unsafe fn paint_ctrl(app: &mut App, hwnd: HWND) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let hdc = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     GetClientRect(hwnd, &mut rc);
-    let w = rc.w();
-    let h = rc.h();
-    if w <= 0 || h <= 0 {
-        EndPaint(hwnd, &ps);
-        return;
-    }
+    let (w, h) = (rc.w(), rc.h());
+    if w <= 0 || h <= 0 { EndPaint(hwnd, &ps); return; }
 
     let mem = CreateCompatibleDC(hdc);
     let bmp = CreateCompatibleBitmap(hdc, w, h);
@@ -1686,15 +1834,20 @@ unsafe fn paint_ctrl(app: &mut App, hwnd: HWND) {
 
     let th = theme(app);
     fill_rect_color(mem, &rc, th.surface);
-    draw_line(mem, 0, 0, w, 0, th.border, 1);
+    draw_line_gdi(mem, 0, 0, w, 0, th.border, 1);
+
+    let gp_ptr = app.gp.as_ref().map(|gp| gp as *const GdiPlus);
+    let g = gp_ptr.map(|gp| (*gp).begin(mem)).unwrap_or(ptr::null_mut());
 
     app.ctrl_hits.clear();
+    let rad = sf(app, 7.0);
 
     // ---- Row 1: Timestamps + Seek bar ----
-    let row1_y = 18;
-    let time_w = 58;
+    let row1_y = sx(app, 18);
+    let pad = sx(app, 14);
+    let time_w = sx(app, 58);
     let cur_pos = if app.dragging_seek { app.drag_pos } else { app.pos };
-    let left_time = RECT { left: 14, top: 6, right: 14 + time_w, bottom: 28 };
+    let left_time = RECT { left: pad, top: sx(app, 6), right: pad + time_w, bottom: sx(app, 30) };
     draw_text_utf16(mem, &format_time(cur_pos), left_time, th.muted, app.font_mono, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     let right_txt = if app.show_remaining && app.dur > 0.0 {
@@ -1702,51 +1855,50 @@ unsafe fn paint_ctrl(app: &mut App, hwnd: HWND) {
     } else {
         format_time(app.dur)
     };
-    let right_time = RECT { left: w - 14 - time_w, top: 6, right: w - 14, bottom: 28 };
+    let right_time = RECT { left: w - pad - time_w, top: sx(app, 6), right: w - pad, bottom: sx(app, 30) };
     draw_text_utf16(mem, &right_txt, right_time, th.muted, app.font_mono, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     app.ctrl_hits.push(HitBox { id: BtnId::TimeRight, rc: right_time });
 
-    let seek_l = 14 + time_w + 8;
-    let seek_r = (w - 14 - time_w - 8).max(seek_l + 40);
-    app.seek_rc = RECT { left: seek_l, top: 6, right: seek_r, bottom: 30 };
+    let seek_l = pad + time_w + sx(app, 8);
+    let seek_r = (w - pad - time_w - sx(app, 8)).max(seek_l + sx(app, 40));
+    app.seek_rc = RECT { left: seek_l, top: sx(app, 6), right: seek_r, bottom: sx(app, 30) };
     app.ctrl_hits.push(HitBox { id: BtnId::SeekBar, rc: app.seek_rc });
 
     let seek_hot = app.ctrl_hover == BtnId::SeekBar || app.dragging_seek;
-    let trough_half = if seek_hot { 3 } else { 2 };
-    let trough = RECT { left: seek_l, top: row1_y - trough_half, right: seek_r, bottom: row1_y + trough_half };
-    draw_round_rect(mem, &trough, 4, Some(th.border), None);
-
+    let thalf = sx(app, if seek_hot { 3 } else { 2 });
+    let trough = RECT { left: seek_l, top: row1_y - thalf, right: seek_r, bottom: row1_y + thalf };
     let frac = if app.dur > 0.0 { (cur_pos / app.dur).clamp(0.0, 1.0) } else { 0.0 };
     let thumb_x = seek_l + ((seek_r - seek_l) as f64 * frac) as i32;
-    if thumb_x > seek_l {
-        let fill = RECT { left: seek_l, top: row1_y - trough_half, right: thumb_x, bottom: row1_y + trough_half };
-        draw_round_rect(mem, &fill, 4, Some(th.accent), None);
+    if let Some(gp) = gp_ptr {
+        (*gp).round_rect(g, &trough, sf(app, 3.0), Some((th.border, 255)), None);
+        if thumb_x > seek_l {
+            let fill = RECT { left: seek_l, top: row1_y - thalf, right: thumb_x, bottom: row1_y + thalf };
+            (*gp).round_rect(g, &fill, sf(app, 3.0), Some((th.accent, 255)), None);
+        }
+        (*gp).circle(g, thumb_x as f32, row1_y as f32, sf(app, if seek_hot { 7.5 } else { 6.2 }), Some((rgb(255, 255, 255), 255)), Some((th.accent, 255, sf(app, 2.0))));
     }
-    draw_circle(mem, thumb_x, row1_y, if seek_hot { 7 } else { 6 }, Some(rgb(255, 255, 255)), Some((th.accent, 2)));
 
     // ---- Row 2: Transport & Utility Controls ----
-    let row2_cy = 52;
-    let bh = 32;
+    let row2_cy = sx(app, 52);
+    let bh = sx(app, 32);
     let btop = row2_cy - bh / 2;
 
-    let mut x = 14;
-    for (id, bw) in [
-        (BtnId::Prev, 32),
-        (BtnId::Rewind, 32),
-        (BtnId::Play, 38),
-        (BtnId::Forward, 32),
-        (BtnId::Next, 32),
-        (BtnId::Stop, 32),
-        (BtnId::Repeat, 34),
-        (BtnId::Shuffle, 34),
+    let mut x = pad;
+    for (id, bw_base) in [
+        (BtnId::Prev, 32), (BtnId::Rewind, 32), (BtnId::Play, 38), (BtnId::Forward, 32),
+        (BtnId::Next, 32), (BtnId::Stop, 32), (BtnId::Repeat, 34), (BtnId::Shuffle, 34),
     ] {
+        let bw = sx(app, bw_base);
         if id == BtnId::Play {
-            let pr = RECT { left: x, top: row2_cy - 18, right: x + 36, bottom: row2_cy + 18 };
-            let fill = if app.ctrl_hover == id { blend(rgb(255, 255, 255), th.accent, 0.14) } else { th.accent };
-            draw_circle(mem, pr.cx(), pr.cy(), 18, Some(fill), None);
-            draw_icon(mem, id, &pr, th.accent_fg, th.accent_fg);
+            let r = sx(app, 18);
+            let pr = RECT { left: x, top: row2_cy - r, right: x + r * 2, bottom: row2_cy + r };
+            if let Some(gp) = gp_ptr {
+                let fill = if app.ctrl_hover == id { blend(rgb(255, 255, 255), th.accent, 0.16) } else { th.accent };
+                (*gp).circle(g, pr.cx(), pr.cy(), r as f32, Some((fill, 255)), None);
+                draw_icon_hd(app, &*gp, g, id, &pr, th.accent_fg, th.accent_fg);
+            }
             app.ctrl_hits.push(HitBox { id, rc: pr });
-            x += 42;
+            x += r * 2 + sx(app, 6);
             continue;
         }
         let br = RECT { left: x, top: btop, right: x + bw, bottom: btop + bh };
@@ -1755,107 +1907,168 @@ unsafe fn paint_ctrl(app: &mut App, hwnd: HWND) {
             BtnId::Shuffle => app.cfg.shuffle,
             _ => false,
         };
-        if active {
-            draw_round_rect(mem, &br, 8, Some(blend(th.accent, th.surface, 0.22)), None);
-        } else if app.ctrl_hover == id {
-            draw_round_rect(mem, &br, 8, Some(th.hover), None);
+        if let Some(gp) = gp_ptr {
+            if active {
+                (*gp).round_rect(g, &br, rad, Some((th.accent, 52)), None);
+            } else if app.ctrl_hover == id {
+                (*gp).round_rect(g, &br, rad, Some((th.hover, 255)), None);
+            }
+            draw_icon_hd(app, &*gp, g, id, &br, if active { th.accent } else { th.text }, th.accent_fg);
         }
-        draw_icon(mem, id, &br, if active { th.accent } else { th.text }, th.accent_fg);
+        if id == BtnId::Repeat && app.cfg.repeat_mode == 2 {
+            let badge = RECT { left: br.right - sx(app, 12), top: br.top, right: br.right, bottom: br.top + sx(app, 14) };
+            draw_text_utf16(mem, "1", badge, th.accent, app.font_badge, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
         app.ctrl_hits.push(HitBox { id, rc: br });
-        x += bw + 4;
+        x += bw + sx(app, 4);
     }
 
-    // Right side controls (right to left)
-    let mut rx = w - 14;
-    // Fullscreen
-    let fs_rc = RECT { left: rx - 32, top: btop, right: rx, bottom: btop + bh };
-    if app.ctrl_hover == BtnId::Fullscreen {
-        draw_round_rect(mem, &fs_rc, 8, Some(th.hover), None);
+    // Right side controls
+    let mut rx = w - pad;
+    let fs_w = sx(app, 32);
+    let fs_rc = RECT { left: rx - fs_w, top: btop, right: rx, bottom: btop + bh };
+    if let Some(gp) = gp_ptr {
+        if app.ctrl_hover == BtnId::Fullscreen { (*gp).round_rect(g, &fs_rc, rad, Some((th.hover, 255)), None); }
+        draw_icon_hd(app, &*gp, g, BtnId::Fullscreen, &fs_rc, th.text, th.accent_fg);
     }
-    draw_icon(mem, BtnId::Fullscreen, &fs_rc, th.text, th.accent_fg);
     app.ctrl_hits.push(HitBox { id: BtnId::Fullscreen, rc: fs_rc });
-    rx -= 38;
+    rx -= fs_w + sx(app, 6);
 
-    // Volume % label
-    let vol_pct = format!("{:.0}%", app.cfg.volume);
-    let vlbl_rc = RECT { left: rx - 40, top: btop, right: rx, bottom: btop + bh };
+    // Volume %
+    let vp_w = sx(app, 40);
+    let vlbl_rc = RECT { left: rx - vp_w, top: btop, right: rx, bottom: btop + bh };
     let vlbl_col = if app.cfg.volume > 100.0 { th.accent } else { th.muted };
-    draw_text_utf16(mem, &vol_pct, vlbl_rc, vlbl_col, app.font_mono, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-    rx -= 46;
+    draw_text_utf16(mem, &format!("{:.0}%", app.cfg.volume), vlbl_rc, vlbl_col, app.font_mono, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    rx -= vp_w + sx(app, 6);
 
     // Volume slider
-    let vs_w = 88;
-    app.vol_rc = RECT { left: rx - vs_w, top: row2_cy - 12, right: rx, bottom: row2_cy + 12 };
-    if app.vol_rc.left > x + 120 {
-        let vt = RECT { left: app.vol_rc.left, top: row2_cy - 2, right: app.vol_rc.right, bottom: row2_cy + 2 };
-        draw_round_rect(mem, &vt, 4, Some(th.border), None);
+    let vs_w = sx(app, 90);
+    app.vol_rc = RECT { left: rx - vs_w, top: row2_cy - sx(app, 12), right: rx, bottom: row2_cy + sx(app, 12) };
+    if app.vol_rc.left > x + sx(app, 120) {
+        let vt = RECT { left: app.vol_rc.left, top: row2_cy - sx(app, 2), right: app.vol_rc.right, bottom: row2_cy + sx(app, 2) };
         let vfrac = (app.cfg.volume / 150.0).clamp(0.0, 1.0);
         let vx = app.vol_rc.left + (vs_w as f64 * vfrac) as i32;
-        let vf = RECT { left: app.vol_rc.left, top: row2_cy - 2, right: vx, bottom: row2_cy + 2 };
-        draw_round_rect(mem, &vf, 4, Some(th.accent), None);
-        draw_circle(mem, vx, row2_cy, 5, Some(rgb(242, 244, 248)), Some((th.accent, 1)));
+        if let Some(gp) = gp_ptr {
+            (*gp).round_rect(g, &vt, sf(app, 2.0), Some((th.border, 255)), None);
+            if vx > app.vol_rc.left {
+                let vf = RECT { left: app.vol_rc.left, top: vt.top, right: vx, bottom: vt.bottom };
+                (*gp).round_rect(g, &vf, sf(app, 2.0), Some((th.accent, 255)), None);
+            }
+            (*gp).circle(g, vx as f32, row2_cy as f32, sf(app, 5.2), Some((rgb(245, 247, 250), 255)), Some((th.accent, 255, sf(app, 1.5))));
+        }
         app.ctrl_hits.push(HitBox { id: BtnId::VolSlider, rc: app.vol_rc });
-        rx -= vs_w + 8;
+        rx -= vs_w + sx(app, 8);
     }
 
     // Mute
-    let mute_rc = RECT { left: rx - 30, top: btop, right: rx, bottom: btop + bh };
-    if app.ctrl_hover == BtnId::Mute {
-        draw_round_rect(mem, &mute_rc, 8, Some(th.hover), None);
+    let mw = sx(app, 32);
+    let mute_rc = RECT { left: rx - mw, top: btop, right: rx, bottom: btop + bh };
+    if let Some(gp) = gp_ptr {
+        if app.ctrl_hover == BtnId::Mute { (*gp).round_rect(g, &mute_rc, rad, Some((th.hover, 255)), None); }
+        draw_icon_hd(app, &*gp, g, BtnId::Mute, &mute_rc, th.text, th.accent_fg);
     }
-    draw_icon(mem, BtnId::Mute, &mute_rc, th.text, th.accent_fg);
     app.ctrl_hits.push(HitBox { id: BtnId::Mute, rc: mute_rc });
-    rx -= 36;
+    rx -= mw + sx(app, 6);
 
     // Screenshot
-    if rx - 30 > x + 60 {
-        let sr = RECT { left: rx - 30, top: btop, right: rx, bottom: btop + bh };
-        if app.ctrl_hover == BtnId::Screenshot {
-            draw_round_rect(mem, &sr, 8, Some(th.hover), None);
+    if rx - sx(app, 32) > x + sx(app, 60) {
+        let sw_b = sx(app, 32);
+        let sr = RECT { left: rx - sw_b, top: btop, right: rx, bottom: btop + bh };
+        if let Some(gp) = gp_ptr {
+            if app.ctrl_hover == BtnId::Screenshot { (*gp).round_rect(g, &sr, rad, Some((th.hover, 255)), None); }
+            draw_icon_hd(app, &*gp, g, BtnId::Screenshot, &sr, th.text, th.accent_fg);
         }
-        draw_icon(mem, BtnId::Screenshot, &sr, th.text, th.accent_fg);
         app.ctrl_hits.push(HitBox { id: BtnId::Screenshot, rc: sr });
-        rx -= 36;
+        rx -= sw_b + sx(app, 6);
     }
 
     // A-B Loop pill
-    if rx - 38 > x + 40 {
-        let ab_rc = RECT { left: rx - 38, top: row2_cy - 13, right: rx, bottom: row2_cy + 13 };
-        let ab_active = app.ab_state != 0;
-        let bg = if ab_active { blend(th.accent, th.surface, 0.22) } else if app.ctrl_hover == BtnId::AbLoop { th.hover } else { th.panel };
-        let bd = if ab_active { th.accent } else { th.border };
-        draw_round_rect(mem, &ab_rc, 6, Some(bg), Some((bd, 1)));
+    let ab_w = sx(app, 40);
+    if rx - ab_w > x + sx(app, 40) {
+        let ab_rc = RECT { left: rx - ab_w, top: row2_cy - sx(app, 13), right: rx, bottom: row2_cy + sx(app, 13) };
+        let active = app.ab_state != 0;
+        if let Some(gp) = gp_ptr {
+            let fill = if active { (th.accent, 52) } else if app.ctrl_hover == BtnId::AbLoop { (th.hover, 255) } else { (th.panel, 255) };
+            let bd = if active { (th.accent, 180, sf(app, 1.0)) } else { (th.border, 255, sf(app, 1.0)) };
+            (*gp).round_rect(g, &ab_rc, sf(app, 6.0), Some(fill), Some(bd));
+        }
         let label = match app.ab_state { 1 => "A-..", 2 => "A-B*", _ => "A-B" };
-        draw_text_utf16(mem, label, ab_rc, if ab_active { th.accent } else { th.text }, app.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        draw_text_utf16(mem, label, ab_rc, if active { th.accent } else { th.text }, app.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         app.ctrl_hits.push(HitBox { id: BtnId::AbLoop, rc: ab_rc });
-        rx -= 44;
+        rx -= ab_w + sx(app, 6);
     }
 
     // Speed pill
-    if rx - 46 > x + 40 {
-        let sp_rc = RECT { left: rx - 46, top: row2_cy - 13, right: rx, bottom: row2_cy + 13 };
-        let sp_active = (app.speed - 1.0).abs() > 0.01;
-        let bg = if sp_active { blend(th.accent, th.surface, 0.22) } else if app.ctrl_hover == BtnId::Speed { th.hover } else { th.panel };
-        let bd = if sp_active { th.accent } else { th.border };
-        draw_round_rect(mem, &sp_rc, 6, Some(bg), Some((bd, 1)));
-        let label = format!("{:.1}x", app.speed);
-        draw_text_utf16(mem, &label, sp_rc, if sp_active { th.accent } else { th.text }, app.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    let sp_w = sx(app, 48);
+    if rx - sp_w > x + sx(app, 40) {
+        let sp_rc = RECT { left: rx - sp_w, top: row2_cy - sx(app, 13), right: rx, bottom: row2_cy + sx(app, 13) };
+        let active = (app.speed - 1.0).abs() > 0.01;
+        if let Some(gp) = gp_ptr {
+            let fill = if active { (th.accent, 52) } else if app.ctrl_hover == BtnId::Speed { (th.hover, 255) } else { (th.panel, 255) };
+            let bd = if active { (th.accent, 180, sf(app, 1.0)) } else { (th.border, 255, sf(app, 1.0)) };
+            (*gp).round_rect(g, &sp_rc, sf(app, 6.0), Some(fill), Some(bd));
+        }
+        draw_text_utf16(mem, &format!("{:.1}x", app.speed), sp_rc, if active { th.accent } else { th.text }, app.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         app.ctrl_hits.push(HitBox { id: BtnId::Speed, rc: sp_rc });
-        rx -= 52;
+        rx -= sp_w + sx(app, 6);
     }
 
     // Subtitle toggle
-    if rx - 32 > x + 20 {
-        let sub_rc = RECT { left: rx - 32, top: btop, right: rx, bottom: btop + bh };
-        if app.sub_visible {
-            draw_round_rect(mem, &sub_rc, 8, Some(blend(th.accent, th.surface, 0.22)), None);
-        } else if app.ctrl_hover == BtnId::Sub {
-            draw_round_rect(mem, &sub_rc, 8, Some(th.hover), None);
+    let sub_w = sx(app, 32);
+    if rx - sub_w > x + sx(app, 20) {
+        let sub_rc = RECT { left: rx - sub_w, top: btop, right: rx, bottom: btop + bh };
+        if let Some(gp) = gp_ptr {
+            if app.sub_visible {
+                (*gp).round_rect(g, &sub_rc, rad, Some((th.accent, 52)), None);
+            } else if app.ctrl_hover == BtnId::Sub {
+                (*gp).round_rect(g, &sub_rc, rad, Some((th.hover, 255)), None);
+            }
+            draw_icon_hd(app, &*gp, g, BtnId::Sub, &sub_rc, if app.sub_visible { th.accent } else { th.text }, th.accent_fg);
         }
-        draw_icon(mem, BtnId::Sub, &sub_rc, if app.sub_visible { th.accent } else { th.text }, th.accent_fg);
         app.ctrl_hits.push(HitBox { id: BtnId::Sub, rc: sub_rc });
     }
 
+    if let Some(gp) = gp_ptr { (*gp).end(g); }
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_bmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
+}
+
+unsafe fn paint_pl_hdr(app: &mut App, hwnd: HWND) {
+    let mut ps: PAINTSTRUCT = std::mem::zeroed();
+    let hdc = BeginPaint(hwnd, &mut ps);
+    let mut rc = RECT::default();
+    GetClientRect(hwnd, &mut rc);
+    let (w, h) = (rc.w(), rc.h());
+    let mem = CreateCompatibleDC(hdc);
+    let bmp = CreateCompatibleBitmap(hdc, w, h);
+    let old_bmp = SelectObject(mem, bmp);
+
+    let th = theme(app);
+    fill_rect_color(mem, &rc, th.panel);
+    draw_line_gdi(mem, 0, 0, 0, h, th.border, 1);
+    draw_line_gdi(mem, 0, h - 1, w, h - 1, th.border, 1);
+
+    let title_rc = RECT { left: sx(app, 10), top: 0, right: w - sx(app, 120), bottom: h };
+    draw_text_utf16(mem, &format!("Playlist ({})", app.playlist.len()), title_rc, th.text, app.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    let gp_ptr = app.gp.as_ref().map(|gp| gp as *const GdiPlus);
+    let g = gp_ptr.map(|gp| (*gp).begin(mem)).unwrap_or(ptr::null_mut());
+    app.pl_hits.clear();
+    let mut rx = w - sx(app, 6);
+    let bw = sx(app, 26);
+    for id in [BtnId::PlClose, BtnId::PlClear, BtnId::PlFolder, BtnId::PlAdd] {
+        let br = RECT { left: rx - bw, top: sx(app, 6), right: rx, bottom: h - sx(app, 6) };
+        if let Some(gp) = gp_ptr {
+            if app.pl_hover == id { (*gp).round_rect(g, &br, sf(app, 6.0), Some((th.hover, 255)), None); }
+            draw_icon_hd(app, &*gp, g, id, &br, th.text, th.accent_fg);
+        }
+        app.pl_hits.push(HitBox { id, rc: br });
+        rx -= bw + sx(app, 2);
+    }
+    if let Some(gp) = gp_ptr { (*gp).end(g); }
     BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old_bmp);
     DeleteObject(bmp);
@@ -1864,35 +2077,296 @@ unsafe fn paint_ctrl(app: &mut App, hwnd: HWND) {
 }
 
 // ============================================================
-// Custom Paint: Playlist Header
+// Custom Themed About & Shortcuts Dialogs
 // ============================================================
 
-unsafe fn paint_pl_hdr(app: &mut App, hwnd: HWND) {
+unsafe fn draw_pill_btn(app: &App, gp: Option<*const GdiPlus>, g: *mut c_void, hdc: HDC, rc: &RECT, label: &str, hover: bool, accent: bool) {
+    let th = theme(app);
+    if let Some(gp) = gp {
+        let fill = if accent {
+            if hover { (blend(rgb(255, 255, 255), th.accent, 0.14), 255) } else { (th.accent, 255) }
+        } else if hover {
+            (th.hover, 255)
+        } else {
+            (th.panel, 255)
+        };
+        let bd = if accent { None } else { Some((if hover { th.accent } else { th.border }, 255, sf(app, 1.0))) };
+        (*gp).round_rect(g, rc, sf(app, 8.0), Some(fill), bd);
+    }
+    let tc = if accent { th.accent_fg } else { th.text };
+    draw_text_utf16(hdc, label, *rc, tc, app.font_ui, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+unsafe fn paint_about(app: &mut App, hwnd: HWND) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let hdc = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     GetClientRect(hwnd, &mut rc);
+    let (w, h) = (rc.w(), rc.h());
+    let mem = CreateCompatibleDC(hdc);
+    let bmp = CreateCompatibleBitmap(hdc, w, h);
+    let old_bmp = SelectObject(mem, bmp);
+
     let th = theme(app);
-    fill_rect_color(hdc, &rc, th.panel);
-    draw_line(hdc, 0, 0, 0, rc.h(), th.border, 1);
-    draw_line(hdc, 0, rc.h() - 1, rc.w(), rc.h() - 1, th.border, 1);
+    fill_rect_color(mem, &rc, th.surface);
+    let gp_ptr = app.gp.as_ref().map(|gp| gp as *const GdiPlus);
+    let g = gp_ptr.map(|gp| (*gp).begin(mem)).unwrap_or(ptr::null_mut());
 
-    let title_rc = RECT { left: 10, top: 0, right: rc.w() - 116, bottom: rc.h() };
-    let label = format!("Playlist ({})", app.playlist.len());
-    draw_text_utf16(hdc, &label, title_rc, th.text, app.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    let pad = sx(app, 24);
+    let mut y = sx(app, 20);
+    app.about_hits.clear();
 
-    app.pl_hits.clear();
-    let mut rx = rc.w() - 6;
-    for id in [BtnId::PlClose, BtnId::PlClear, BtnId::PlFolder, BtnId::PlAdd] {
-        let br = RECT { left: rx - 26, top: 6, right: rx, bottom: rc.h() - 6 };
-        if app.pl_hover == id {
-            draw_round_rect(hdc, &br, 6, Some(th.hover), None);
-        }
-        draw_icon(hdc, id, &br, th.text, th.accent_fg);
-        app.pl_hits.push(HitBox { id, rc: br });
-        rx -= 28;
+    // Header title + version pill
+    draw_text_utf16(mem, &format!("LitePlay v{VERSION}"), RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 32) }, th.text, app.font_big, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y += sx(app, 34);
+    draw_text_utf16(mem, "Lightweight, fast, bloat-free media player built in Rust with Win32, GDI+ and libmpv.", RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 22) }, th.muted, app.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y += sx(app, 28);
+    draw_text_utf16(mem, "احمد  —  Made with Love  🇵🇰", RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 24) }, th.text, app.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y += sx(app, 30);
+
+    // GitHub link
+    let link_rc = RECT { left: pad, top: y, right: pad + sx(app, 300), bottom: y + sx(app, 24) };
+    let link_col = if app.about_hover == BtnId::AboutGithub { blend(rgb(255, 255, 255), th.accent, 0.2) } else { th.accent };
+    draw_text_utf16(mem, GITHUB_URL, link_rc, link_col, app.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    app.about_hits.push(HitBox { id: BtnId::AboutGithub, rc: link_rc });
+    y += sx(app, 34);
+
+    // Card with details
+    let card = RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 118) };
+    if let Some(gp) = gp_ptr {
+        (*gp).round_rect(g, &card, sf(app, 10.0), Some((th.panel, 255)), Some((th.border, 255, sf(app, 1.0))));
     }
+    let rows = [
+        ("Version", VERSION),
+        ("Engine", "libmpv2 + GDI+ HD vector UI"),
+        ("Appearance", "9 heritage themes & 5 fonts"),
+        ("License", "GPL-3.0-or-later"),
+    ];
+    let mut ry = card.top + sx(app, 10);
+    for (k, v) in rows {
+        draw_text_utf16(mem, k, RECT { left: card.left + sx(app, 14), top: ry, right: card.left + sx(app, 112), bottom: ry + sx(app, 22) }, th.muted, app.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text_utf16(mem, v, RECT { left: card.left + sx(app, 116), top: ry, right: card.right - sx(app, 12), bottom: ry + sx(app, 22) }, th.text, app.font_title, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        ry += sx(app, 25);
+    }
+    y = card.bottom + sx(app, 18);
+
+    // Auto-resume checkbox
+    let chk_rc = RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 28) };
+    let box_sz = sx(app, 18);
+    let box_rc = RECT { left: pad, top: y + sx(app, 5), right: pad + box_sz, bottom: y + sx(app, 5) + box_sz };
+    if let Some(gp) = gp_ptr {
+        let fill = if app.cfg.auto_resume { (th.accent, 255) } else { (th.panel, 255) };
+        let bd = Some((if app.cfg.auto_resume || app.about_hover == BtnId::AboutAutoResume { th.accent } else { th.border }, 255, sf(app, 1.5)));
+        (*gp).round_rect(g, &box_rc, sf(app, 4.0), Some(fill), bd);
+        if app.cfg.auto_resume {
+            let s = sf(app, 1.0);
+            let (cx, cy) = (box_rc.cx(), box_rc.cy());
+            (*gp).lines(g, &[
+                PointF { x: cx - 4.2 * s, y: cy + 0.2 * s },
+                PointF { x: cx - 1.2 * s, y: cy + 3.4 * s },
+                PointF { x: cx + 4.4 * s, y: cy - 3.4 * s },
+            ], th.accent_fg, 2.0 * s);
+        }
+    }
+    draw_text_utf16(mem, "Auto-resume last video when opening app", RECT { left: pad + box_sz + sx(app, 10), top: y, right: w - pad, bottom: y + sx(app, 28) }, th.text, app.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    app.about_hits.push(HitBox { id: BtnId::AboutAutoResume, rc: chk_rc });
+
+    // Bottom buttons
+    let by = h - sx(app, 54);
+    let bh = sx(app, 34);
+    let sc_rc = RECT { left: pad, top: by, right: pad + sx(app, 106), bottom: by + bh };
+    let up_rc = RECT { left: sc_rc.right + sx(app, 10), top: by, right: sc_rc.right + sx(app, 134), bottom: by + bh };
+    let cl_rc = RECT { left: w - pad - sx(app, 92), top: by, right: w - pad, bottom: by + bh };
+    draw_pill_btn(app, gp_ptr, g, mem, &sc_rc, "Shortcuts", app.about_hover == BtnId::AboutShortcuts, false);
+    draw_pill_btn(app, gp_ptr, g, mem, &up_rc, "Check Updates", app.about_hover == BtnId::AboutUpdates, false);
+    draw_pill_btn(app, gp_ptr, g, mem, &cl_rc, "Close", app.about_hover == BtnId::AboutClose, true);
+    app.about_hits.push(HitBox { id: BtnId::AboutShortcuts, rc: sc_rc });
+    app.about_hits.push(HitBox { id: BtnId::AboutUpdates, rc: up_rc });
+    app.about_hits.push(HitBox { id: BtnId::AboutClose, rc: cl_rc });
+
+    if let Some(gp) = gp_ptr { (*gp).end(g); }
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_bmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
     EndPaint(hwnd, &ps);
+}
+
+unsafe fn paint_shortcuts(app: &mut App, hwnd: HWND) {
+    let mut ps: PAINTSTRUCT = std::mem::zeroed();
+    let hdc = BeginPaint(hwnd, &mut ps);
+    let mut rc = RECT::default();
+    GetClientRect(hwnd, &mut rc);
+    let (w, h) = (rc.w(), rc.h());
+    let mem = CreateCompatibleDC(hdc);
+    let bmp = CreateCompatibleBitmap(hdc, w, h);
+    let old_bmp = SelectObject(mem, bmp);
+
+    let th = theme(app);
+    fill_rect_color(mem, &rc, th.surface);
+    let gp_ptr = app.gp.as_ref().map(|gp| gp as *const GdiPlus);
+    let g = gp_ptr.map(|gp| (*gp).begin(mem)).unwrap_or(ptr::null_mut());
+
+    let pad = sx(app, 22);
+    let mut y = sx(app, 18);
+    draw_text_utf16(mem, "Keyboard Shortcuts", RECT { left: pad, top: y, right: w - pad, bottom: y + sx(app, 28) }, th.text, app.font_big, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    y += sx(app, 36);
+
+    for (key, desc) in SHORTCUT_ITEMS {
+        let badge = RECT { left: pad, top: y + sx(app, 1), right: pad + sx(app, 96), bottom: y + sx(app, 23) };
+        if let Some(gp) = gp_ptr {
+            (*gp).round_rect(g, &badge, sf(app, 5.0), Some((th.hover, 255)), Some((th.border, 255, sf(app, 1.0))));
+        }
+        draw_text_utf16(mem, key, badge, th.accent, app.font_small, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        draw_text_utf16(mem, desc, RECT { left: badge.right + sx(app, 12), top: y, right: w - pad, bottom: y + sx(app, 24) }, th.text, app.font_ui, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        y += sx(app, 26);
+    }
+
+    app.sc_hits.clear();
+    let cl_rc = RECT { left: w - pad - sx(app, 92), top: h - sx(app, 48), right: w - pad, bottom: h - sx(app, 16) };
+    draw_pill_btn(app, gp_ptr, g, mem, &cl_rc, "Close", app.sc_hover == BtnId::ScClose, true);
+    app.sc_hits.push(HitBox { id: BtnId::ScClose, rc: cl_rc });
+
+    if let Some(gp) = gp_ptr { (*gp).end(g); }
+    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_bmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
+}
+
+unsafe extern "system" fn about_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
+    let app = &mut *APP;
+    match msg {
+        WM_ERASEBKGND => 1,
+        WM_PAINT => { paint_about(app, hwnd); 0 }
+        WM_MOUSEMOVE => {
+            let (x, y) = mouse_xy(lp);
+            track_leave(hwnd);
+            let hit = find_hit(&app.about_hits, x, y).map(|h| h.id).unwrap_or(BtnId::None);
+            if hit != app.about_hover {
+                app.about_hover = hit;
+                InvalidateRect(hwnd, ptr::null(), 0);
+            }
+            SetCursor(LoadCursorW(ptr::null_mut(), if hit != BtnId::None { IDC_HAND } else { IDC_ARROW }));
+            0
+        }
+        WM_MOUSELEAVE => {
+            if app.about_hover != BtnId::None {
+                app.about_hover = BtnId::None;
+                InvalidateRect(hwnd, ptr::null(), 0);
+            }
+            0
+        }
+        WM_LBUTTONDOWN => {
+            let (x, y) = mouse_xy(lp);
+            if let Some(h) = find_hit(&app.about_hits, x, y) {
+                match h.id {
+                    BtnId::AboutAutoResume => {
+                        app.cfg.auto_resume = !app.cfg.auto_resume;
+                        app.cfg.save();
+                        InvalidateRect(hwnd, ptr::null(), 0);
+                    }
+                    BtnId::AboutGithub => open_url_external(hwnd, GITHUB_URL),
+                    BtnId::AboutUpdates => open_url_external(hwnd, RELEASES_URL),
+                    BtnId::AboutShortcuts => show_shortcuts(app),
+                    BtnId::AboutClose => {
+                        EnableWindow(app.main_hwnd, 1);
+                        DestroyWindow(hwnd);
+                        app.about_hwnd = ptr::null_mut();
+                        SetFocus(app.main_hwnd);
+                    }
+                    _ => {}
+                }
+            }
+            0
+        }
+        WM_KEYDOWN if wp == VK_ESCAPE => {
+            EnableWindow(app.main_hwnd, 1);
+            DestroyWindow(hwnd);
+            app.about_hwnd = ptr::null_mut();
+            SetFocus(app.main_hwnd);
+            0
+        }
+        WM_CLOSE => {
+            EnableWindow(app.main_hwnd, 1);
+            app.about_hwnd = ptr::null_mut();
+            DestroyWindow(hwnd);
+            SetFocus(app.main_hwnd);
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+unsafe extern "system" fn shortcuts_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
+    let app = &mut *APP;
+    match msg {
+        WM_ERASEBKGND => 1,
+        WM_PAINT => { paint_shortcuts(app, hwnd); 0 }
+        WM_MOUSEMOVE => {
+            let (x, y) = mouse_xy(lp);
+            track_leave(hwnd);
+            let hit = find_hit(&app.sc_hits, x, y).map(|h| h.id).unwrap_or(BtnId::None);
+            if hit != app.sc_hover {
+                app.sc_hover = hit;
+                InvalidateRect(hwnd, ptr::null(), 0);
+            }
+            SetCursor(LoadCursorW(ptr::null_mut(), if hit != BtnId::None { IDC_HAND } else { IDC_ARROW }));
+            0
+        }
+        WM_LBUTTONDOWN => {
+            let (x, y) = mouse_xy(lp);
+            if find_hit(&app.sc_hits, x, y).is_some() {
+                DestroyWindow(hwnd);
+                app.shortcuts_hwnd = ptr::null_mut();
+            }
+            0
+        }
+        WM_KEYDOWN if wp == VK_ESCAPE => {
+            DestroyWindow(hwnd);
+            app.shortcuts_hwnd = ptr::null_mut();
+            0
+        }
+        WM_CLOSE => {
+            app.shortcuts_hwnd = ptr::null_mut();
+            DestroyWindow(hwnd);
+            0
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+unsafe fn show_about(app: &mut App) {
+    if !app.about_hwnd.is_null() { return; }
+    let mut prc = RECT::default();
+    GetWindowRect(app.main_hwnd, &mut prc);
+    let (dw, dh) = (sx(app, 520), sx(app, 420));
+    let dx = prc.left + (prc.w() - dw) / 2;
+    let dy = prc.top + (prc.h() - dh) / 2;
+    app.about_hwnd = CreateWindowExW(
+        0, to_wide("LitePlayAboutDlg").as_ptr(), to_wide("About LitePlay").as_ptr(),
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+        dx, dy, dw, dh, app.main_hwnd, ptr::null_mut(), app.hinst, ptr::null_mut(),
+    );
+    EnableWindow(app.main_hwnd, 0);
+}
+
+unsafe fn show_shortcuts(app: &mut App) {
+    if !app.shortcuts_hwnd.is_null() { return; }
+    let mut prc = RECT::default();
+    GetWindowRect(app.main_hwnd, &mut prc);
+    let (dw, dh) = (sx(app, 470), sx(app, 560));
+    let dx = prc.left + (prc.w() - dw) / 2;
+    let dy = prc.top + (prc.h() - dh) / 2;
+    let owner = if !app.about_hwnd.is_null() { app.about_hwnd } else { app.main_hwnd };
+    app.shortcuts_hwnd = CreateWindowExW(
+        0, to_wide("LitePlayShortcutsDlg").as_ptr(), to_wide("Keyboard Shortcuts").as_ptr(),
+        WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+        dx, dy, dw, dh, owner, ptr::null_mut(), app.hinst, ptr::null_mut(),
+    );
 }
 
 // ============================================================
@@ -1900,16 +2374,11 @@ unsafe fn paint_pl_hdr(app: &mut App, hwnd: HWND) {
 // ============================================================
 
 unsafe fn play_index(app: &mut App, idx: usize) {
-    if idx >= app.playlist.len() {
-        return;
-    }
+    if idx >= app.playlist.len() { return; }
     app.current = idx;
     let target = app.playlist[idx].clone();
     SendMessageW(app.list_hwnd, LB_SETCURSEL, idx, 0);
-    let fname = Path::new(&target)
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| target.clone());
+    let fname = Path::new(&target).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| target.clone());
     app.current_title = fname.clone();
     app.media_badge.clear();
     app.paused = false;
@@ -1918,9 +2387,7 @@ unsafe fn play_index(app: &mut App, idx: usize) {
     app.cfg.last_pos = 0.0;
     app.cfg.save();
 
-    let wtitle = to_wide(&format!("{fname} — LitePlay"));
-    SetWindowTextW(app.main_hwnd, wtitle.as_ptr());
-
+    SetWindowTextW(app.main_hwnd, to_wide(&format!("{fname} — LitePlay")).as_ptr());
     if let Some(mpv) = &app.mpv {
         mpv.cmd(&["loadfile", &target, "replace"]);
         mpv.set_str("pause", "no");
@@ -1929,19 +2396,11 @@ unsafe fn play_index(app: &mut App, idx: usize) {
 }
 
 unsafe fn add_file(app: &mut App, path: String, play: bool) {
-    let fname = Path::new(&path)
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.clone());
-    let w = to_wide(&fname);
-    SendMessageW(app.list_hwnd, LB_ADDSTRING, 0, w.as_ptr() as LPARAM);
+    let fname = Path::new(&path).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
+    SendMessageW(app.list_hwnd, LB_ADDSTRING, 0, to_wide(&fname).as_ptr() as LPARAM);
     app.playlist.push(path);
     let idx = app.playlist.len() - 1;
-    if play {
-        play_index(app, idx);
-    } else {
-        InvalidateRect(app.pl_hdr_hwnd, ptr::null(), 0);
-    }
+    if play { play_index(app, idx); } else { InvalidateRect(app.pl_hdr_hwnd, ptr::null(), 0); }
 }
 
 unsafe fn clear_playlist(app: &mut App) {
@@ -1954,9 +2413,7 @@ unsafe fn clear_playlist(app: &mut App) {
 unsafe fn next_rand(app: &mut App, max: usize) -> usize {
     if max <= 1 { return 0; }
     let mut x = app.rng_state;
-    x ^= x >> 12;
-    x ^= x << 25;
-    x ^= x >> 27;
+    x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
     app.rng_state = x;
     ((x.wrapping_mul(0x2545_f491_4f6c_dd1d)) as usize) % max
 }
@@ -1965,12 +2422,7 @@ unsafe fn cycle_repeat(app: &mut App) {
     app.cfg.repeat_mode = (app.cfg.repeat_mode + 1) % 3;
     app.cfg.save();
     if let Some(m) = &app.mpv {
-        let msg = match app.cfg.repeat_mode {
-            1 => "Repeat: All",
-            2 => "Repeat: One",
-            _ => "Repeat: Off",
-        };
-        m.osd(msg);
+        m.osd(match app.cfg.repeat_mode { 1 => "Repeat: All", 2 => "Repeat: One", _ => "Repeat: Off" });
     }
     InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
 }
@@ -1978,44 +2430,28 @@ unsafe fn cycle_repeat(app: &mut App) {
 unsafe fn toggle_shuffle(app: &mut App) {
     app.cfg.shuffle = !app.cfg.shuffle;
     app.cfg.save();
-    if let Some(m) = &app.mpv {
-        m.osd(if app.cfg.shuffle { "Shuffle: On" } else { "Shuffle: Off" });
-    }
+    if let Some(m) = &app.mpv { m.osd(if app.cfg.shuffle { "Shuffle: On" } else { "Shuffle: Off" }); }
     InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
 }
 
 unsafe fn advance_playlist(app: &mut App, manual: bool) {
-    if app.playlist.is_empty() {
-        return;
-    }
-    if !manual && app.cfg.repeat_mode == 2 {
-        play_index(app, app.current);
-        return;
-    }
+    if app.playlist.is_empty() { return; }
+    if !manual && app.cfg.repeat_mode == 2 { play_index(app, app.current); return; }
     if app.cfg.shuffle && app.playlist.len() > 1 {
         let mut next = next_rand(app, app.playlist.len());
-        if next == app.current {
-            next = (next + 1) % app.playlist.len();
-        }
+        if next == app.current { next = (next + 1) % app.playlist.len(); }
         play_index(app, next);
         return;
     }
-    if app.current + 1 < app.playlist.len() {
-        play_index(app, app.current + 1);
-    } else if manual || app.cfg.repeat_mode == 1 {
-        play_index(app, 0);
-    }
+    if app.current + 1 < app.playlist.len() { play_index(app, app.current + 1); }
+    else if manual || app.cfg.repeat_mode == 1 { play_index(app, 0); }
 }
 
 unsafe fn toggle_fullscreen(app: &mut App) {
     app.fullscreen = !app.fullscreen;
     app.fs_controls_hidden = false;
     app.idle_ticks = 0;
-    if app.fullscreen {
-        ShowWindow(app.main_hwnd, SW_MAXIMIZE);
-    } else {
-        ShowWindow(app.main_hwnd, SW_RESTORE);
-    }
+    ShowWindow(app.main_hwnd, if app.fullscreen { SW_MAXIMIZE } else { SW_RESTORE });
     layout(app);
 }
 
@@ -2042,12 +2478,7 @@ unsafe fn cycle_ab_loop(app: &mut App) {
     if let Some(m) = &app.mpv {
         m.cmd(&["ab-loop"]);
         app.ab_state = (app.ab_state + 1) % 3;
-        let msg = match app.ab_state {
-            1 => "A-B Loop: A point set",
-            2 => "A-B Loop: Active",
-            _ => "A-B Loop: Cleared",
-        };
-        m.osd(msg);
+        m.osd(match app.ab_state { 1 => "A-B Loop: A set", 2 => "A-B Loop: Active", _ => "A-B Loop: Cleared" });
     }
     InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
 }
@@ -2068,7 +2499,6 @@ unsafe fn open_file_dialog(app: &mut App) {
     ofn.nMaxFile = buf.len() as DWORD;
     ofn.lpstrTitle = title.as_ptr();
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT | OFN_NOCHANGEDIR;
-
     if GetOpenFileNameW(&mut ofn) != 0 {
         let mut parts = Vec::new();
         let mut start = 0;
@@ -2077,18 +2507,13 @@ unsafe fn open_file_dialog(app: &mut App) {
                 if rel == 0 { break; }
                 parts.push(String::from_utf16_lossy(&buf[start..start + rel]));
                 start += rel + 1;
-            } else {
-                break;
-            }
+            } else { break; }
         }
-        if parts.len() == 1 {
-            add_file(app, parts[0].clone(), true);
-        } else if parts.len() > 1 {
+        if parts.len() == 1 { add_file(app, parts[0].clone(), true); }
+        else if parts.len() > 1 {
             let dir = &parts[0];
             let first = app.playlist.len();
-            for name in &parts[1..] {
-                add_file(app, format!("{dir}\\{name}"), false);
-            }
+            for name in &parts[1..] { add_file(app, format!("{dir}\\{name}"), false); }
             play_index(app, first);
         }
     }
@@ -2106,7 +2531,6 @@ unsafe fn open_subtitle_dialog(app: &mut App) {
     ofn.nMaxFile = buf.len() as DWORD;
     ofn.lpstrTitle = title.as_ptr();
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-
     if GetOpenFileNameW(&mut ofn) != 0 {
         let path = from_wide(&buf);
         if let Some(m) = &app.mpv {
@@ -2125,26 +2549,19 @@ unsafe fn open_folder_dialog(app: &mut App) {
     bi.hwndOwner = app.main_hwnd;
     bi.pszDisplayName = display.as_mut_ptr();
     bi.lpszTitle = title.as_ptr();
-    bi.ulFlags = 0x0041; // BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+    bi.ulFlags = 0x0041;
     let pidl = SHBrowseForFolderW(&mut bi);
     if !pidl.is_null() {
         let mut path_buf = vec![0u16; 1024];
         if SHGetPathFromIDListW(pidl, path_buf.as_mut_ptr()) != 0 {
             let folder = from_wide(&path_buf);
             if let Ok(entries) = std::fs::read_dir(&folder) {
-                let mut files: Vec<PathBuf> = entries
-                    .filter_map(|e| e.ok().map(|e| e.path()))
-                    .filter(|p| p.is_file() && is_media_file(p))
-                    .collect();
+                let mut files: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && is_media_file(p)).collect();
                 files.sort();
                 let first = app.playlist.len();
                 let added = files.len();
-                for f in files {
-                    add_file(app, f.to_string_lossy().into_owned(), false);
-                }
-                if added > 0 {
-                    play_index(app, first);
-                }
+                for f in files { add_file(app, f.to_string_lossy().into_owned(), false); }
+                if added > 0 { play_index(app, first); }
             }
         }
         CoTaskMemFree(pidl);
@@ -2155,29 +2572,20 @@ unsafe extern "system" fn url_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LP
     match msg {
         WM_COMMAND => {
             let id = wp & 0xFFFF;
-            if id == ID_URL_OK && !APP.is_null() {
+            if (id == ID_URL_OK || id == ID_URL_CANCEL) && !APP.is_null() {
                 let app = &mut *APP;
-                let mut buf = vec![0u16; 2048];
-                let len = GetWindowTextW(app.url_edit_hwnd, buf.as_mut_ptr(), 2048);
-                if len > 0 {
-                    let url = from_wide(&buf[..len as usize]).trim().to_string();
-                    if !url.is_empty() {
-                        add_file(app, url, true);
+                if id == ID_URL_OK {
+                    let mut buf = vec![0u16; 2048];
+                    let len = GetWindowTextW(app.url_edit_hwnd, buf.as_mut_ptr(), 2048);
+                    if len > 0 {
+                        let url = from_wide(&buf[..len as usize]).trim().to_string();
+                        if !url.is_empty() { add_file(app, url, true); }
                     }
                 }
                 EnableWindow(app.main_hwnd, 1);
                 DestroyWindow(hwnd);
                 app.url_dlg_hwnd = ptr::null_mut();
                 SetFocus(app.main_hwnd);
-                return 0;
-            }
-            if id == ID_URL_CANCEL && !APP.is_null() {
-                let app = &mut *APP;
-                EnableWindow(app.main_hwnd, 1);
-                DestroyWindow(hwnd);
-                app.url_dlg_hwnd = ptr::null_mut();
-                SetFocus(app.main_hwnd);
-                return 0;
             }
             0
         }
@@ -2195,143 +2603,72 @@ unsafe extern "system" fn url_dlg_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LP
 }
 
 unsafe fn open_url_dialog(app: &mut App) {
-    if !app.url_dlg_hwnd.is_null() {
-        return;
-    }
+    if !app.url_dlg_hwnd.is_null() { return; }
     let mut prc = RECT::default();
     GetWindowRect(app.main_hwnd, &mut prc);
-    let dw = 460;
-    let dh = 136;
-    let dx = prc.left + (prc.w() - dw) / 2;
-    let dy = prc.top + (prc.h() - dh) / 2;
-
-    let cls = to_wide("LitePlayUrlDlg");
-    let title = to_wide("Open Network Stream");
+    let (dw, dh) = (sx(app, 460), sx(app, 140));
     let dlg = CreateWindowExW(
-        0,
-        cls.as_ptr(),
-        title.as_ptr(),
+        0, to_wide("LitePlayUrlDlg").as_ptr(), to_wide("Open Network Stream").as_ptr(),
         WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-        dx, dy, dw, dh,
+        prc.left + (prc.w() - dw) / 2, prc.top + (prc.h() - dh) / 2, dw, dh,
         app.main_hwnd, ptr::null_mut(), app.hinst, ptr::null_mut(),
     );
     app.url_dlg_hwnd = dlg;
-
-    let lbl_cls = to_wide("STATIC");
-    let lbl_txt = to_wide("Enter stream URL (http/https/rtsp/udp):");
-    let lbl = CreateWindowExW(0, lbl_cls.as_ptr(), lbl_txt.as_ptr(), WS_CHILD | WS_VISIBLE, 16, 14, 410, 20, dlg, ptr::null_mut(), app.hinst, ptr::null_mut());
-    SendMessageW(lbl, WM_SETFONT, app.font_ui as WPARAM, 1);
-
-    let edit_cls = to_wide("EDIT");
-    let edit = CreateWindowExW(0, edit_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, 16, 38, 412, 26, dlg, ID_URL_EDIT as HMENU, app.hinst, ptr::null_mut());
-    SendMessageW(edit, WM_SETFONT, app.font_ui as WPARAM, 1);
+    let lbl = CreateWindowExW(0, to_wide("STATIC").as_ptr(), to_wide("Enter stream URL (http / https / rtsp / udp):").as_ptr(), WS_CHILD | WS_VISIBLE, sx(app, 16), sx(app, 14), sx(app, 420), sx(app, 20), dlg, ptr::null_mut(), app.hinst, ptr::null_mut());
+    let edit = CreateWindowExW(0, to_wide("EDIT").as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL | WS_TABSTOP, sx(app, 16), sx(app, 38), sx(app, 412), sx(app, 26), dlg, ID_URL_EDIT as HMENU, app.hinst, ptr::null_mut());
+    let ok = CreateWindowExW(0, to_wide("BUTTON").as_ptr(), to_wide("Open").as_ptr(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON | WS_TABSTOP, sx(app, 260), sx(app, 74), sx(app, 80), sx(app, 28), dlg, ID_URL_OK as HMENU, app.hinst, ptr::null_mut());
+    let cancel = CreateWindowExW(0, to_wide("BUTTON").as_ptr(), to_wide("Cancel").as_ptr(), WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP, sx(app, 348), sx(app, 74), sx(app, 80), sx(app, 28), dlg, ID_URL_CANCEL as HMENU, app.hinst, ptr::null_mut());
+    for h in [lbl, edit, ok, cancel] { SendMessageW(h, WM_SETFONT, app.font_ui as WPARAM, 1); }
     app.url_edit_hwnd = edit;
-
-    let btn_cls = to_wide("BUTTON");
-    let ok = CreateWindowExW(0, btn_cls.as_ptr(), to_wide("Open").as_ptr(), WS_CHILD | WS_VISIBLE | BS_DEFPUSHBUTTON | WS_TABSTOP, 260, 74, 80, 28, dlg, ID_URL_OK as HMENU, app.hinst, ptr::null_mut());
-    let cancel = CreateWindowExW(0, btn_cls.as_ptr(), to_wide("Cancel").as_ptr(), WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON | WS_TABSTOP, 348, 74, 80, 28, dlg, ID_URL_CANCEL as HMENU, app.hinst, ptr::null_mut());
-    SendMessageW(ok, WM_SETFONT, app.font_ui as WPARAM, 1);
-    SendMessageW(cancel, WM_SETFONT, app.font_ui as WPARAM, 1);
-
     EnableWindow(app.main_hwnd, 0);
     SetFocus(edit);
 }
 
 unsafe fn open_url_external(hwnd: HWND, url: &str) {
-    let op = to_wide("open");
-    let u = to_wide(url);
-    ShellExecuteW(hwnd, op.as_ptr(), u.as_ptr(), ptr::null(), ptr::null(), SW_SHOW);
-}
-
-unsafe fn show_about(app: &App) {
-    let text = format!(
-        "LitePlay v{VERSION} for Windows\r\n\
-         Fast, battery-friendly, bloat-free media player (Rust + Win32 + libmpv)\r\n\r\n\
-         احمد — Made with Love 🇵🇰\r\n\r\n\
-         Engine: libmpv2 + hardware decoding\r\n\
-         Appearance: 9 heritage themes & 5 fonts\r\n\
-         License: GPL-3.0-or-later\r\n\
-         GitHub: {GITHUB_URL}\r\n\r\n\
-         Open GitHub page now?"
-    );
-    let t = to_wide(&text);
-    let cap = to_wide("About LitePlay");
-    if MessageBoxW(app.main_hwnd, t.as_ptr(), cap.as_ptr(), MB_YESNO | MB_ICONINFORMATION) == IDYES {
-        open_url_external(app.main_hwnd, GITHUB_URL);
-    }
-}
-
-unsafe fn show_shortcuts(app: &App) {
-    let text = "\
-        Space: Play / Pause\r\n\
-        F / F11 / Double-Click: Fullscreen\r\n\
-        Esc: Exit Fullscreen\r\n\
-        Left / Right: Seek ±5s (Shift ±1s, Ctrl ±60s)\r\n\
-        Up / Down / Wheel: Volume ±5%\r\n\
-        M: Mute\r\n\
-        [ / ] / Backspace: Speed ±0.25x / Reset 1.0x\r\n\
-        . / ,: Frame Step Forward / Backward\r\n\
-        R: Cycle Repeat (Off / All / One)\r\n\
-        Z: Toggle Shuffle\r\n\
-        L: A-B Loop\r\n\
-        S: Screenshot\r\n\
-        V / C / B: Subtitles Toggle / Cycle / Audio Track\r\n\
-        P: Toggle Playlist Sidebar\r\n\
-        Ctrl+O: Open File(s)  |  Ctrl+U: Open Stream URL\r\n\
-        Q: Quit";
-    let t = to_wide(text);
-    let cap = to_wide("Keyboard Shortcuts");
-    MessageBoxW(app.main_hwnd, t.as_ptr(), cap.as_ptr(), MB_OK | MB_ICONINFORMATION);
+    ShellExecuteW(hwnd, to_wide("open").as_ptr(), to_wide(url).as_ptr(), ptr::null(), ptr::null(), SW_SHOW);
 }
 
 // ============================================================
-// Popup Menus (Themes & Fonts, Speed, Main Hamburger Menu)
+// Popup Menus
 // ============================================================
 
-unsafe fn show_popup_at(app: &mut App, anchor_hwnd: HWND, menu: HMENU, x: i32, y: i32) {
+unsafe fn show_popup_at(app: &mut App, anchor: HWND, menu: HMENU, x: i32, y: i32) {
     let mut pt = POINT { x, y };
-    ClientToScreen(anchor_hwnd, &mut pt);
+    ClientToScreen(anchor, &mut pt);
     let cmd = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, app.main_hwnd, ptr::null()) as usize;
     DestroyMenu(menu);
-    if cmd != 0 {
-        dispatch_cmd(app, cmd);
-    }
+    if cmd != 0 { dispatch_cmd(app, cmd); }
 }
 
-unsafe fn show_themes_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
+unsafe fn show_themes_menu(app: &mut App, anchor: HWND, rc: &RECT) {
     let menu = CreatePopupMenu();
     for (i, th) in THEMES.iter().enumerate() {
-        let flags = MF_STRING | if i == app.cfg.theme_idx { MF_CHECKED } else { 0 };
-        AppendMenuW(menu, flags, CMD_THEME_BASE + i, to_wide(th.name).as_ptr());
+        AppendMenuW(menu, MF_STRING | if i == app.cfg.theme_idx { MF_CHECKED } else { 0 }, CMD_THEME_BASE + i, to_wide(th.name).as_ptr());
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     for (i, f) in FONTS.iter().enumerate() {
-        let flags = MF_STRING | if i == app.cfg.font_idx { MF_CHECKED } else { 0 };
-        AppendMenuW(menu, flags, CMD_FONT_BASE + i, to_wide(&format!("Font: {}", f.name)).as_ptr());
+        AppendMenuW(menu, MF_STRING | if i == app.cfg.font_idx { MF_CHECKED } else { 0 }, CMD_FONT_BASE + i, to_wide(&format!("Font: {}", f.name)).as_ptr());
     }
-    show_popup_at(app, anchor_hwnd, menu, rc.left, rc.bottom);
+    show_popup_at(app, anchor, menu, rc.left, rc.bottom);
 }
 
-unsafe fn show_speed_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
+unsafe fn show_speed_menu(app: &mut App, anchor: HWND, rc: &RECT) {
     let menu = CreatePopupMenu();
     for (i, &s) in SPEED_PRESETS.iter().enumerate() {
-        let flags = MF_STRING | if (app.speed - s).abs() < 0.01 { MF_CHECKED } else { 0 };
-        AppendMenuW(menu, flags, CMD_SPEED_BASE + i, to_wide(&format!("{s:.2}x")).as_ptr());
+        AppendMenuW(menu, MF_STRING | if (app.speed - s).abs() < 0.01 { MF_CHECKED } else { 0 }, CMD_SPEED_BASE + i, to_wide(&format!("{s:.2}x")).as_ptr());
     }
-    show_popup_at(app, anchor_hwnd, menu, rc.left, rc.top);
+    show_popup_at(app, anchor, menu, rc.left, rc.top);
 }
 
-unsafe fn show_main_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
+unsafe fn show_main_menu(app: &mut App, anchor: HWND, rc: &RECT) {
     let menu = CreatePopupMenu();
-
     let file = CreatePopupMenu();
     AppendMenuW(file, MF_STRING, CMD_OPEN_FILE, to_wide("Open File(s)...\tCtrl+O").as_ptr());
     AppendMenuW(file, MF_STRING, CMD_OPEN_FOLDER, to_wide("Open Folder...").as_ptr());
     AppendMenuW(file, MF_STRING, CMD_OPEN_URL, to_wide("Open Network Stream...\tCtrl+U").as_ptr());
     AppendMenuW(file, MF_STRING, CMD_OPEN_SUB, to_wide("Load External Subtitle...").as_ptr());
     AppendMenuW(file, MF_SEPARATOR, 0, ptr::null());
-    let ar_flags = MF_STRING | if app.cfg.auto_resume { MF_CHECKED } else { 0 };
-    AppendMenuW(file, ar_flags, CMD_AUTO_RESUME, to_wide("Auto-resume last video on startup").as_ptr());
+    AppendMenuW(file, MF_STRING | if app.cfg.auto_resume { MF_CHECKED } else { 0 }, CMD_AUTO_RESUME, to_wide("Auto-resume last video on startup").as_ptr());
     AppendMenuW(file, MF_SEPARATOR, 0, ptr::null());
     AppendMenuW(file, MF_STRING, CMD_QUIT, to_wide("Quit\tQ").as_ptr());
     AppendMenuW(menu, MF_POPUP, file as usize, to_wide("File").as_ptr());
@@ -2343,19 +2680,15 @@ unsafe fn show_main_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
         let mut any_a = false;
         for t in list.iter().filter(|t| t.kind == "audio") {
             any_a = true;
-            let f = MF_STRING | if t.selected { MF_CHECKED } else { 0 };
-            AppendMenuW(audio, f, CMD_AUDIO_TRACK_BASE + t.id as usize, to_wide(&t.label).as_ptr());
+            AppendMenuW(audio, MF_STRING | if t.selected { MF_CHECKED } else { 0 }, CMD_AUDIO_TRACK_BASE + t.id as usize, to_wide(&t.label).as_ptr());
         }
-        if !any_a {
-            AppendMenuW(audio, MF_STRING, 0, to_wide("(No audio tracks)").as_ptr());
-        }
+        if !any_a { AppendMenuW(audio, MF_STRING, 0, to_wide("(No audio tracks)").as_ptr()); }
         AppendMenuW(tracks, MF_POPUP, audio as usize, to_wide("Audio Tracks").as_ptr());
 
         let subs = CreatePopupMenu();
         AppendMenuW(subs, MF_STRING | if !app.sub_visible { MF_CHECKED } else { 0 }, CMD_SUB_OFF, to_wide("Off").as_ptr());
         for t in list.iter().filter(|t| t.kind == "sub") {
-            let f = MF_STRING | if t.selected && app.sub_visible { MF_CHECKED } else { 0 };
-            AppendMenuW(subs, f, CMD_SUB_TRACK_BASE + t.id as usize, to_wide(&t.label).as_ptr());
+            AppendMenuW(subs, MF_STRING | if t.selected && app.sub_visible { MF_CHECKED } else { 0 }, CMD_SUB_TRACK_BASE + t.id as usize, to_wide(&t.label).as_ptr());
         }
         AppendMenuW(subs, MF_SEPARATOR, 0, ptr::null());
         AppendMenuW(subs, MF_STRING, CMD_OPEN_SUB, to_wide("Load Subtitle File...").as_ptr());
@@ -2366,15 +2699,13 @@ unsafe fn show_main_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
     let video = CreatePopupMenu();
     let aspect = CreatePopupMenu();
     for (i, (label, _)) in ASPECT_PRESETS.iter().enumerate() {
-        let f = MF_STRING | if i == app.aspect_idx { MF_CHECKED } else { 0 };
-        AppendMenuW(aspect, f, CMD_ASPECT_BASE + i, to_wide(label).as_ptr());
+        AppendMenuW(aspect, MF_STRING | if i == app.aspect_idx { MF_CHECKED } else { 0 }, CMD_ASPECT_BASE + i, to_wide(label).as_ptr());
     }
     AppendMenuW(video, MF_POPUP, aspect as usize, to_wide("Aspect Ratio").as_ptr());
 
     let rot = CreatePopupMenu();
     for (i, (label, _)) in ROTATE_PRESETS.iter().enumerate() {
-        let f = MF_STRING | if i == app.rotate_idx { MF_CHECKED } else { 0 };
-        AppendMenuW(rot, f, CMD_ROTATE_BASE + i, to_wide(label).as_ptr());
+        AppendMenuW(rot, MF_STRING | if i == app.rotate_idx { MF_CHECKED } else { 0 }, CMD_ROTATE_BASE + i, to_wide(label).as_ptr());
     }
     AppendMenuW(video, MF_POPUP, rot as usize, to_wide("Rotate").as_ptr());
 
@@ -2396,7 +2727,7 @@ unsafe fn show_main_menu(app: &mut App, anchor_hwnd: HWND, rc: &RECT) {
     AppendMenuW(menu, MF_STRING, CMD_UPDATES, to_wide("Check for Updates...").as_ptr());
     AppendMenuW(menu, MF_STRING, CMD_ABOUT, to_wide("About LitePlay").as_ptr());
 
-    show_popup_at(app, anchor_hwnd, menu, rc.left, rc.bottom);
+    show_popup_at(app, anchor, menu, rc.left, rc.bottom);
 }
 
 unsafe fn dispatch_cmd(app: &mut App, cmd: usize) {
@@ -2409,10 +2740,7 @@ unsafe fn dispatch_cmd(app: &mut App, cmd: usize) {
         CMD_PLAY_TOGGLE => if let Some(m) = &app.mpv { m.toggle_pause(); },
         CMD_STOP => {
             if let Some(m) = &app.mpv { m.cmd(&["stop"]); }
-            app.pos = 0.0;
-            app.dur = 0.0;
-            app.paused = true;
-            app.media_badge.clear();
+            app.pos = 0.0; app.dur = 0.0; app.paused = true; app.media_badge.clear();
             repaint_ui(app);
         }
         CMD_PREV => if !app.playlist.is_empty() {
@@ -2428,18 +2756,11 @@ unsafe fn dispatch_cmd(app: &mut App, cmd: usize) {
         CMD_SHOT => if let Some(m) = &app.mpv { m.cmd(&["screenshot", "video"]); m.osd("Screenshot saved"); },
         CMD_MUTE => if let Some(m) = &app.mpv { m.cmd(&["cycle", "mute"]); },
         CMD_FS => toggle_fullscreen(app),
-        CMD_PLAYLIST => {
-            app.playlist_visible = !app.playlist_visible;
-            layout(app);
-            InvalidateRect(app.header_hwnd, ptr::null(), 0);
-        }
+        CMD_PLAYLIST => { app.playlist_visible = !app.playlist_visible; layout(app); InvalidateRect(app.header_hwnd, ptr::null(), 0); }
         CMD_SUB_TOGGLE => if let Some(m) = &app.mpv { m.cmd(&["cycle", "sub-visibility"]); },
         CMD_SUB_CYCLE => if let Some(m) = &app.mpv { m.cmd(&["cycle", "sub"]); },
         CMD_AUDIO_CYCLE => if let Some(m) = &app.mpv { m.cmd(&["cycle", "audio"]); },
-        CMD_AUTO_RESUME => {
-            app.cfg.auto_resume = !app.cfg.auto_resume;
-            app.cfg.save();
-        }
+        CMD_AUTO_RESUME => { app.cfg.auto_resume = !app.cfg.auto_resume; app.cfg.save(); }
         CMD_BRIGHT_UP => if let Some(m) = &app.mpv { m.adjust_eq("brightness", 5); },
         CMD_BRIGHT_DN => if let Some(m) = &app.mpv { m.adjust_eq("brightness", -5); },
         CMD_CONTRAST_UP => if let Some(m) = &app.mpv { m.adjust_eq("contrast", 5); },
@@ -2447,55 +2768,38 @@ unsafe fn dispatch_cmd(app: &mut App, cmd: usize) {
         CMD_SAT_UP => if let Some(m) = &app.mpv { m.adjust_eq("saturation", 5); },
         CMD_SAT_DN => if let Some(m) = &app.mpv { m.adjust_eq("saturation", -5); },
         CMD_EQ_RESET => if let Some(m) = &app.mpv {
-            m.set_str("brightness", "0");
-            m.set_str("contrast", "0");
-            m.set_str("saturation", "0");
+            m.set_str("brightness", "0"); m.set_str("contrast", "0"); m.set_str("saturation", "0");
             m.osd("Picture reset");
         },
         CMD_ABOUT => show_about(app),
         CMD_SHORTCUTS => show_shortcuts(app),
         CMD_GITHUB => open_url_external(app.main_hwnd, GITHUB_URL),
         CMD_UPDATES => open_url_external(app.main_hwnd, RELEASES_URL),
-        CMD_SUB_OFF => {
-            if let Some(m) = &app.mpv { m.set_str("sid", "no"); }
-            app.sub_visible = false;
-            InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
-        }
+        CMD_SUB_OFF => { if let Some(m) = &app.mpv { m.set_str("sid", "no"); } app.sub_visible = false; InvalidateRect(app.ctrl_hwnd, ptr::null(), 0); }
         x if x >= CMD_THEME_BASE && x < CMD_THEME_BASE + THEMES.len() => apply_theme(app, x - CMD_THEME_BASE),
         x if x >= CMD_FONT_BASE && x < CMD_FONT_BASE + FONTS.len() => apply_font(app, x - CMD_FONT_BASE),
         x if x >= CMD_SPEED_BASE && x < CMD_SPEED_BASE + SPEED_PRESETS.len() => {
             let s = SPEED_PRESETS[x - CMD_SPEED_BASE];
             app.speed = s;
-            if let Some(m) = &app.mpv {
-                m.set_str("speed", &format!("{s:.2}"));
-                m.osd(&format!("Speed: {s:.2}x"));
-            }
+            if let Some(m) = &app.mpv { m.set_str("speed", &format!("{s:.2}")); m.osd(&format!("Speed: {s:.2}x")); }
             InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
         }
         x if x >= CMD_ASPECT_BASE && x < CMD_ASPECT_BASE + ASPECT_PRESETS.len() => {
             app.aspect_idx = x - CMD_ASPECT_BASE;
             let (label, val) = ASPECT_PRESETS[app.aspect_idx];
-            if let Some(m) = &app.mpv {
-                m.set_str("video-aspect-override", val);
-                m.osd(&format!("Aspect: {label}"));
-            }
+            if let Some(m) = &app.mpv { m.set_str("video-aspect-override", val); m.osd(&format!("Aspect: {label}")); }
         }
         x if x >= CMD_ROTATE_BASE && x < CMD_ROTATE_BASE + ROTATE_PRESETS.len() => {
             app.rotate_idx = x - CMD_ROTATE_BASE;
             let (label, val) = ROTATE_PRESETS[app.rotate_idx];
-            if let Some(m) = &app.mpv {
-                m.set_str("video-rotate", val);
-                m.osd(&format!("Rotate: {label}"));
-            }
+            if let Some(m) = &app.mpv { m.set_str("video-rotate", val); m.osd(&format!("Rotate: {label}")); }
         }
         x if x >= CMD_AUDIO_TRACK_BASE && x < CMD_AUDIO_TRACK_BASE + 90 => {
-            let id = x - CMD_AUDIO_TRACK_BASE;
-            if let Some(m) = &app.mpv { m.set_str("aid", &id.to_string()); }
+            if let Some(m) = &app.mpv { m.set_str("aid", &(x - CMD_AUDIO_TRACK_BASE).to_string()); }
         }
         x if x >= CMD_SUB_TRACK_BASE && x < CMD_SUB_TRACK_BASE + 90 => {
-            let id = x - CMD_SUB_TRACK_BASE;
             if let Some(m) = &app.mpv {
-                m.set_str("sid", &id.to_string());
+                m.set_str("sid", &(x - CMD_SUB_TRACK_BASE).to_string());
                 m.set_str("sub-visibility", "yes");
             }
             app.sub_visible = true;
@@ -2510,19 +2814,12 @@ unsafe fn find_hit(hits: &[HitBox], x: i32, y: i32) -> Option<HitBox> {
 }
 
 unsafe fn track_leave(hwnd: HWND) {
-    let mut tme = TRACKMOUSEEVENT {
-        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as DWORD,
-        dwFlags: TME_LEAVE,
-        hwndTrack: hwnd,
-        dwHoverTime: 0,
-    };
+    let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as DWORD, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
     TrackMouseEvent(&mut tme);
 }
 
 fn mouse_xy(lp: LPARAM) -> (i32, i32) {
-    let x = (lp & 0xFFFF) as i16 as i32;
-    let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
-    (x, y)
+    ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32)
 }
 
 // ============================================================
@@ -2530,48 +2827,28 @@ fn mouse_xy(lp: LPARAM) -> (i32, i32) {
 // ============================================================
 
 unsafe extern "system" fn header_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if APP.is_null() {
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
     let app = &mut *APP;
     match msg {
         WM_ERASEBKGND => 1,
         WM_PAINT => { paint_header(app, hwnd); 0 }
         WM_NCHITTEST => {
-            let (sx, sy) = mouse_xy(lp);
-            let mut pt = POINT { x: sx, y: sy };
-            // Convert screen coords to client
+            let (sx_, sy_) = mouse_xy(lp);
             let mut wrc = RECT::default();
             GetWindowRect(hwnd, &mut wrc);
-            pt.x -= wrc.left;
-            pt.y -= wrc.top;
-            if find_hit(&app.hdr_hits, pt.x, pt.y).is_some() {
-                HTCLIENT
-            } else {
-                // Allow native dragging / double-click maximize on empty header!
-                DefWindowProcW(app.main_hwnd, msg, wp, lp)
-            }
+            if find_hit(&app.hdr_hits, sx_ - wrc.left, sy_ - wrc.top).is_some() { HTCLIENT }
+            else { DefWindowProcW(app.main_hwnd, msg, wp, lp) }
         }
         WM_MOUSEMOVE => {
             let (x, y) = mouse_xy(lp);
             track_leave(hwnd);
             let hit = find_hit(&app.hdr_hits, x, y).map(|h| h.id).unwrap_or(BtnId::None);
-            if hit != app.hdr_hover {
-                app.hdr_hover = hit;
-                InvalidateRect(hwnd, ptr::null(), 0);
-            }
-            if hit != BtnId::None {
-                SetCursor(LoadCursorW(ptr::null_mut(), IDC_HAND));
-            } else {
-                SetCursor(LoadCursorW(ptr::null_mut(), IDC_ARROW));
-            }
+            if hit != app.hdr_hover { app.hdr_hover = hit; InvalidateRect(hwnd, ptr::null(), 0); }
+            SetCursor(LoadCursorW(ptr::null_mut(), if hit != BtnId::None { IDC_HAND } else { IDC_ARROW }));
             0
         }
         WM_MOUSELEAVE => {
-            if app.hdr_hover != BtnId::None {
-                app.hdr_hover = BtnId::None;
-                InvalidateRect(hwnd, ptr::null(), 0);
-            }
+            if app.hdr_hover != BtnId::None { app.hdr_hover = BtnId::None; InvalidateRect(hwnd, ptr::null(), 0); }
             0
         }
         WM_LBUTTONDOWN => {
@@ -2587,16 +2864,12 @@ unsafe extern "system" fn header_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
                     BtnId::HdrPlaylist => dispatch_cmd(app, CMD_PLAYLIST),
                     BtnId::HdrMenu => show_main_menu(app, hwnd, &h.rc),
                     BtnId::HdrMin => { ShowWindow(app.main_hwnd, SW_MINIMIZE); }
-                    BtnId::HdrMax => {
-                        let zoomed = IsZoomed(app.main_hwnd) != 0;
-                        ShowWindow(app.main_hwnd, if zoomed { SW_RESTORE } else { SW_MAXIMIZE });
-                    }
+                    BtnId::HdrMax => { ShowWindow(app.main_hwnd, if IsZoomed(app.main_hwnd) != 0 { SW_RESTORE } else { SW_MAXIMIZE }); }
                     BtnId::HdrClose => PostQuitMessage(0),
                     _ => {}
                 }
             } else {
-                // Drag main window
-                SendMessageW(app.main_hwnd, 0x00A1 /* WM_NCLBUTTONDOWN */, HTCAPTION as WPARAM, 0);
+                SendMessageW(app.main_hwnd, 0x00A1, HTCAPTION as WPARAM, 0);
             }
             SetFocus(app.main_hwnd);
             0
@@ -2604,8 +2877,7 @@ unsafe extern "system" fn header_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
         WM_LBUTTONDBLCLK => {
             let (x, y) = mouse_xy(lp);
             if find_hit(&app.hdr_hits, x, y).is_none() {
-                let zoomed = IsZoomed(app.main_hwnd) != 0;
-                ShowWindow(app.main_hwnd, if zoomed { SW_RESTORE } else { SW_MAXIMIZE });
+                ShowWindow(app.main_hwnd, if IsZoomed(app.main_hwnd) != 0 { SW_RESTORE } else { SW_MAXIMIZE });
             }
             0
         }
@@ -2614,9 +2886,7 @@ unsafe extern "system" fn header_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
 }
 
 unsafe extern "system" fn ctrl_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if APP.is_null() {
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
     let app = &mut *APP;
     match msg {
         WM_ERASEBKGND => 1,
@@ -2636,10 +2906,7 @@ unsafe extern "system" fn ctrl_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARA
                 return 0;
             }
             let hit = find_hit(&app.ctrl_hits, x, y).map(|h| h.id).unwrap_or(BtnId::None);
-            if hit != app.ctrl_hover {
-                app.ctrl_hover = hit;
-                InvalidateRect(hwnd, ptr::null(), 0);
-            }
+            if hit != app.ctrl_hover { app.ctrl_hover = hit; InvalidateRect(hwnd, ptr::null(), 0); }
             SetCursor(LoadCursorW(ptr::null_mut(), if hit != BtnId::None { IDC_HAND } else { IDC_ARROW }));
             0
         }
@@ -2669,10 +2936,7 @@ unsafe extern "system" fn ctrl_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARA
                         SetCapture(hwnd);
                         return 0;
                     }
-                    BtnId::TimeRight => {
-                        app.show_remaining = !app.show_remaining;
-                        InvalidateRect(hwnd, ptr::null(), 0);
-                    }
+                    BtnId::TimeRight => { app.show_remaining = !app.show_remaining; InvalidateRect(hwnd, ptr::null(), 0); }
                     BtnId::Prev => dispatch_cmd(app, CMD_PREV),
                     BtnId::Rewind => dispatch_cmd(app, CMD_REWIND),
                     BtnId::Play => dispatch_cmd(app, CMD_PLAY_TOGGLE),
@@ -2697,17 +2961,11 @@ unsafe extern "system" fn ctrl_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARA
             if app.dragging_seek {
                 app.dragging_seek = false;
                 ReleaseCapture();
-                if let Some(m) = &app.mpv {
-                    m.seek_abs(app.drag_pos);
-                }
+                if let Some(m) = &app.mpv { m.seek_abs(app.drag_pos); }
                 app.pos = app.drag_pos;
                 InvalidateRect(hwnd, ptr::null(), 0);
             }
-            if app.dragging_vol {
-                app.dragging_vol = false;
-                ReleaseCapture();
-                app.cfg.save();
-            }
+            if app.dragging_vol { app.dragging_vol = false; ReleaseCapture(); app.cfg.save(); }
             SetFocus(app.main_hwnd);
             0
         }
@@ -2716,9 +2974,7 @@ unsafe extern "system" fn ctrl_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARA
 }
 
 unsafe extern "system" fn pl_hdr_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if APP.is_null() {
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
     let app = &mut *APP;
     match msg {
         WM_ERASEBKGND => 1,
@@ -2727,18 +2983,12 @@ unsafe extern "system" fn pl_hdr_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
             let (x, y) = mouse_xy(lp);
             track_leave(hwnd);
             let hit = find_hit(&app.pl_hits, x, y).map(|h| h.id).unwrap_or(BtnId::None);
-            if hit != app.pl_hover {
-                app.pl_hover = hit;
-                InvalidateRect(hwnd, ptr::null(), 0);
-            }
+            if hit != app.pl_hover { app.pl_hover = hit; InvalidateRect(hwnd, ptr::null(), 0); }
             SetCursor(LoadCursorW(ptr::null_mut(), if hit != BtnId::None { IDC_HAND } else { IDC_ARROW }));
             0
         }
         WM_MOUSELEAVE => {
-            if app.pl_hover != BtnId::None {
-                app.pl_hover = BtnId::None;
-                InvalidateRect(hwnd, ptr::null(), 0);
-            }
+            if app.pl_hover != BtnId::None { app.pl_hover = BtnId::None; InvalidateRect(hwnd, ptr::null(), 0); }
             0
         }
         WM_LBUTTONDOWN => {
@@ -2759,9 +3009,7 @@ unsafe extern "system" fn pl_hdr_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
 }
 
 unsafe extern "system" fn pl_container_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if APP.is_null() {
-        return DefWindowProcW(hwnd, msg, wp, lp);
-    }
+    if APP.is_null() { return DefWindowProcW(hwnd, msg, wp, lp); }
     let app = &mut *APP;
     match msg {
         WM_CTLCOLORLISTBOX | WM_CTLCOLORSTATIC => {
@@ -2771,13 +3019,9 @@ unsafe extern "system" fn pl_container_proc(hwnd: HWND, msg: UINT, wp: WPARAM, l
             app.panel_brush as LRESULT
         }
         WM_COMMAND => {
-            let id = wp & 0xFFFF;
-            let notif = (wp >> 16) & 0xFFFF;
-            if id == ID_LIST_PLAYLIST && notif == LBN_DBLCLK {
+            if (wp & 0xFFFF) == ID_LIST_PLAYLIST && ((wp >> 16) & 0xFFFF) == LBN_DBLCLK {
                 let sel = SendMessageW(app.list_hwnd, LB_GETCURSEL, 0, 0);
-                if sel >= 0 {
-                    play_index(app, sel as usize);
-                }
+                if sel >= 0 { play_index(app, sel as usize); }
                 SetFocus(app.main_hwnd);
             }
             0
@@ -2796,29 +3040,17 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
             if wp != 0 && IsZoomed(hwnd) != 0 {
                 let params = &mut *(lp as *mut NCCALCSIZE_PARAMS);
                 let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
-                let mut mi = MONITORINFO {
-                    cbSize: std::mem::size_of::<MONITORINFO>() as DWORD,
-                    rcMonitor: RECT::default(),
-                    rcWork: RECT::default(),
-                    dwFlags: 0,
-                };
-                if GetMonitorInfoW(mon, &mut mi) != 0 {
-                    params.rgrc[0] = mi.rcWork;
-                }
+                let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as DWORD, rcMonitor: RECT::default(), rcWork: RECT::default(), dwFlags: 0 };
+                if GetMonitorInfoW(mon, &mut mi) != 0 { params.rgrc[0] = mi.rcWork; }
             }
             0
         }
         WM_NCHITTEST => {
-            if IsZoomed(hwnd) != 0 {
-                return HTCLIENT;
-            }
-            let (sx, sy) = mouse_xy(lp);
+            if IsZoomed(hwnd) != 0 { return HTCLIENT; }
+            let (sx_, sy_) = mouse_xy(lp);
             let mut rc = RECT::default();
             GetWindowRect(hwnd, &mut rc);
-            let l = sx < rc.left + RESIZE_BORDER;
-            let r = sx >= rc.right - RESIZE_BORDER;
-            let t = sy < rc.top + RESIZE_BORDER;
-            let b = sy >= rc.bottom - RESIZE_BORDER;
+            let (l, r, t, b) = (sx_ < rc.left + RESIZE_BORDER, sx_ >= rc.right - RESIZE_BORDER, sy_ < rc.top + RESIZE_BORDER, sy_ >= rc.bottom - RESIZE_BORDER);
             match (l, r, t, b) {
                 (true, _, true, _) => HTTOPLEFT,
                 (_, true, true, _) => HTTOPRIGHT,
@@ -2831,17 +3063,27 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                 _ => HTCLIENT,
             }
         }
+        WM_DPICHANGED => {
+            if !APP.is_null() {
+                let app = &mut *APP;
+                let new_dpi = (wp & 0xFFFF) as i32;
+                if new_dpi >= 72 {
+                    app.dpi = new_dpi;
+                    rebuild_fonts_and_brushes(app);
+                    let nr = &*(lp as *const RECT);
+                    SetWindowPos(hwnd, ptr::null_mut(), nr.left, nr.top, nr.w(), nr.h(), SWP_NOZORDER | SWP_NOACTIVATE);
+                    layout(app);
+                    repaint_ui(app);
+                }
+            }
+            0
+        }
         WM_GETMINMAXINFO => {
             let mmi = &mut *(lp as *mut MINMAXINFO);
             mmi.ptMinTrackSize = POINT { x: 640, y: 400 };
             0
         }
-        WM_SIZE => {
-            if !APP.is_null() {
-                layout(&*APP);
-            }
-            0
-        }
+        WM_SIZE => { if !APP.is_null() { layout(&*APP); } 0 }
         WM_ERASEBKGND => 1,
         WM_PAINT => {
             let mut ps: PAINTSTRUCT = std::mem::zeroed();
@@ -2880,18 +3122,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                     }
                 }
                 DragFinish(hdrop);
-                if media_added > 0 {
-                    play_index(app, first);
-                }
+                if media_added > 0 { play_index(app, first); }
             }
             0
         }
-        WM_LBUTTONDBLCLK => {
-            if !APP.is_null() {
-                toggle_fullscreen(&mut *APP);
-            }
-            0
-        }
+        WM_LBUTTONDBLCLK => { if !APP.is_null() { toggle_fullscreen(&mut *APP); } 0 }
         WM_MOUSEWHEEL => {
             if !APP.is_null() {
                 let app = &mut *APP;
@@ -2905,14 +3140,8 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                 let app = &mut *APP;
                 let ctrl = (GetKeyState(0x11) & (0x8000u16 as i16)) != 0;
                 let shift = (GetKeyState(0x10) & (0x8000u16 as i16)) != 0;
-                if ctrl && wp == b'O' as usize {
-                    dispatch_cmd(app, CMD_OPEN_FILE);
-                    return 0;
-                }
-                if ctrl && wp == b'U' as usize {
-                    dispatch_cmd(app, CMD_OPEN_URL);
-                    return 0;
-                }
+                if ctrl && wp == b'O' as usize { dispatch_cmd(app, CMD_OPEN_FILE); return 0; }
+                if ctrl && wp == b'U' as usize { dispatch_cmd(app, CMD_OPEN_URL); return 0; }
                 match wp {
                     VK_SPACE => dispatch_cmd(app, CMD_PLAY_TOGGLE),
                     VK_LEFT => if let Some(m) = &app.mpv { m.seek_rel(if ctrl { -60.0 } else if shift { -1.0 } else { -5.0 }); },
@@ -2952,19 +3181,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                 let mut eof = false;
                 if let Some(m) = &app.mpv {
                     eof = m.get_str("eof-reached").as_deref() == Some("yes");
-                    if let Some(p) = m.get_f64("time-pos") {
-                        app.pos = p;
-                        app.cfg.last_pos = p;
-                    }
-                    if let Some(d) = m.get_f64("duration") {
-                        app.dur = d;
-                    }
-                    if let Some(v) = m.get_f64("volume") {
-                        app.cfg.volume = v;
-                    }
-                    if let Some(s) = m.get_f64("speed") {
-                        app.speed = s;
-                    }
+                    if let Some(p) = m.get_f64("time-pos") { app.pos = p; app.cfg.last_pos = p; }
+                    if let Some(d) = m.get_f64("duration") { app.dur = d; }
+                    if let Some(v) = m.get_f64("volume") { app.cfg.volume = v; }
+                    if let Some(s) = m.get_f64("speed") { app.speed = s; }
                     app.paused = m.get_str("pause").as_deref() == Some("yes");
                     app.muted = m.get_str("mute").as_deref() == Some("yes");
                     app.sub_visible = m.get_str("sub-visibility").as_deref() == Some("yes");
@@ -2973,51 +3193,32 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
                     let vh = m.get_f64("video-params/h").unwrap_or(0.0) as u32;
                     let fps = m.get_f64("container-fps").unwrap_or(0.0);
                     let new_badge = if vw > 0 && vh > 0 {
-                        if fps > 0.5 {
-                            format!("{vh}p • {fps:.0}fps")
-                        } else {
-                            format!("{vw}×{vh}")
-                        }
-                    } else {
-                        String::new()
-                    };
+                        if fps > 0.5 { format!("{vh}p • {fps:.0}fps") } else { format!("{vw}×{vh}") }
+                    } else { String::new() };
                     if new_badge != app.media_badge {
                         app.media_badge = new_badge;
                         InvalidateRect(app.header_hwnd, ptr::null(), 0);
                     }
                 }
-                if !app.dragging_seek {
-                    InvalidateRect(app.ctrl_hwnd, ptr::null(), 0);
-                }
-                if eof && !app.playlist.is_empty() {
-                    advance_playlist(app, false);
-                }
+                if !app.dragging_seek { InvalidateRect(app.ctrl_hwnd, ptr::null(), 0); }
+                if eof && !app.playlist.is_empty() { advance_playlist(app, false); }
 
-                // Fullscreen pointer auto-hide
                 let mut pt = POINT::default();
                 GetCursorPos(&mut pt);
                 if pt.x != app.last_cursor.x || pt.y != app.last_cursor.y {
                     app.last_cursor = pt;
                     app.idle_ticks = 0;
-                    if app.fullscreen && app.fs_controls_hidden {
-                        app.fs_controls_hidden = false;
-                        layout(app);
-                    }
+                    if app.fullscreen && app.fs_controls_hidden { app.fs_controls_hidden = false; layout(app); }
                 } else if app.fullscreen && !app.fs_controls_hidden {
                     app.idle_ticks += 1;
-                    if app.idle_ticks >= FS_HIDE_TICKS {
-                        app.fs_controls_hidden = true;
-                        layout(app);
-                    }
+                    if app.idle_ticks >= FS_HIDE_TICKS { app.fs_controls_hidden = true; layout(app); }
                 }
             }
             0
         }
         WM_DESTROY => {
             KillTimer(hwnd, TIMER_UI);
-            if !APP.is_null() {
-                (*APP).cfg.save();
-            }
+            if !APP.is_null() { (*APP).cfg.save(); }
             PostQuitMessage(0);
             0
         }
@@ -3028,16 +3229,9 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
 unsafe fn reg_class(hinst: HINSTANCE, name: &str, proc: unsafe extern "system" fn(HWND, UINT, WPARAM, LPARAM) -> LRESULT, bg: HBRUSH) -> Vec<u16> {
     let cls = to_wide(name);
     let wc = WNDCLASSW {
-        style: CS_DBLCLKS,
-        lpfnWndProc: Some(proc),
-        cbClsExtra: 0,
-        cbWndExtra: 0,
-        hInstance: hinst,
-        hIcon: ptr::null_mut(),
-        hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
-        hbrBackground: bg,
-        lpszMenuName: ptr::null(),
-        lpszClassName: cls.as_ptr(),
+        style: CS_DBLCLKS, lpfnWndProc: Some(proc), cbClsExtra: 0, cbWndExtra: 0,
+        hInstance: hinst, hIcon: ptr::null_mut(), hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+        hbrBackground: bg, lpszMenuName: ptr::null(), lpszClassName: cls.as_ptr(),
     };
     RegisterClassW(&wc);
     cls
@@ -3045,6 +3239,9 @@ unsafe fn reg_class(hinst: HINSTANCE, name: &str, proc: unsafe extern "system" f
 
 fn main() {
     unsafe {
+        enable_dpi_awareness();
+        let gp = GdiPlus::load();
+
         let hinst = GetModuleHandleW(ptr::null());
         let cfg = Config::load();
         let init_bg = CreateSolidBrush(THEMES[cfg.theme_idx].bg);
@@ -3056,95 +3253,56 @@ fn main() {
         let pl_cls = reg_class(hinst, "LitePlayPlBox", pl_container_proc, init_panel);
         let pl_hdr_cls = reg_class(hinst, "LitePlayPlHdr", pl_hdr_proc, init_panel);
         reg_class(hinst, "LitePlayUrlDlg", url_dlg_proc, init_panel);
+        reg_class(hinst, "LitePlayAboutDlg", about_proc, init_panel);
+        reg_class(hinst, "LitePlayShortcutsDlg", shortcuts_proc, init_panel);
 
-        let title = to_wide(&format!("LitePlay v{VERSION}"));
-        let sw = GetSystemMetrics(0); // SM_CXSCREEN
-        let sh = GetSystemMetrics(1); // SM_CYSCREEN
+        let sw = GetSystemMetrics(0);
+        let sh = GetSystemMetrics(1);
         let w = 1120.min(sw - 80).max(640);
         let h = 680.min(sh - 80).max(400);
         let x = ((sw - w) / 2).max(0);
         let y = ((sh - h) / 2).max(0);
 
         let hwnd = CreateWindowExW(
-            0,
-            main_cls.as_ptr(),
-            title.as_ptr(),
+            0, main_cls.as_ptr(), to_wide(&format!("LitePlay v{VERSION}")).as_ptr(),
             WS_POPUP | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_CLIPCHILDREN,
-            x, y, w, h,
-            ptr::null_mut(), ptr::null_mut(), hinst, ptr::null_mut(),
+            x, y, w, h, ptr::null_mut(), ptr::null_mut(), hinst, ptr::null_mut(),
         );
-        if hwnd.is_null() {
-            return;
-        }
+        if hwnd.is_null() { return; }
         DragAcceptFiles(hwnd, 1);
 
-        let static_cls = to_wide("STATIC");
-        let lb_cls = to_wide("LISTBOX");
-
-        let header_hwnd = CreateWindowExW(0, hdr_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, w, HEADER_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
-        let video_hwnd = CreateWindowExW(0, static_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, HEADER_H, w, h - HEADER_H - CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
-        let ctrl_hwnd = CreateWindowExW(0, ctrl_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, h - CTRL_H, w, CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
-        let pl_hwnd = CreateWindowExW(0, pl_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_CLIPCHILDREN, w - PL_DEFAULT_W, HEADER_H, PL_DEFAULT_W, h - HEADER_H - CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
-        let pl_hdr_hwnd = CreateWindowExW(0, pl_hdr_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE, 0, 0, PL_DEFAULT_W, PL_HEADER_H, pl_hwnd, ptr::null_mut(), hinst, ptr::null_mut());
-        let list_hwnd = CreateWindowExW(0, lb_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, PL_HEADER_H, PL_DEFAULT_W, h - HEADER_H - CTRL_H - PL_HEADER_H, pl_hwnd, ID_LIST_PLAYLIST as HMENU, hinst, ptr::null_mut());
+        let dpi = query_window_dpi(hwnd);
+        let header_hwnd = CreateWindowExW(0, hdr_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0, w, BASE_HEADER_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
+        let video_hwnd = CreateWindowExW(0, to_wide("STATIC").as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, BASE_HEADER_H, w, h - BASE_HEADER_H - BASE_CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
+        let ctrl_hwnd = CreateWindowExW(0, ctrl_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, h - BASE_CTRL_H, w, BASE_CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
+        let pl_hwnd = CreateWindowExW(0, pl_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_CLIPCHILDREN, w - BASE_PL_DEFAULT_W, BASE_HEADER_H, BASE_PL_DEFAULT_W, h - BASE_HEADER_H - BASE_CTRL_H, hwnd, ptr::null_mut(), hinst, ptr::null_mut());
+        let pl_hdr_hwnd = CreateWindowExW(0, pl_hdr_cls.as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE, 0, 0, BASE_PL_DEFAULT_W, BASE_PL_HEADER_H, pl_hwnd, ptr::null_mut(), hinst, ptr::null_mut());
+        let list_hwnd = CreateWindowExW(0, to_wide("LISTBOX").as_ptr(), to_wide("").as_ptr(), WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, BASE_PL_HEADER_H, BASE_PL_DEFAULT_W, h - BASE_HEADER_H - BASE_CTRL_H - BASE_PL_HEADER_H, pl_hwnd, ID_LIST_PLAYLIST as HMENU, hinst, ptr::null_mut());
 
         let mpv = Mpv::load_and_create(video_hwnd, cfg.volume);
         if mpv.is_none() {
-            let msg = to_wide("LitePlay Windows needs libmpv-2.dll in the same folder as liteplay.exe (or in PATH).\r\n\r\nYou can grab the bundled-codecs release from GitHub:\r\nhttps://github.com/Ahmad-Ali-AK/LitePlay/releases");
+            let msg = to_wide("LitePlay Windows needs libmpv-2.dll in the same folder as liteplay.exe (or in PATH).\r\n\r\nDownload the with-codecs installer/exe from:\r\nhttps://github.com/Ahmad-Ali-AK/LitePlay/releases");
             MessageBoxW(hwnd, msg.as_ptr(), to_wide("libmpv-2.dll not found").as_ptr(), MB_OK | MB_ICONINFORMATION);
         }
 
         let mut app = Box::new(App {
-            hinst,
-            main_hwnd: hwnd,
-            header_hwnd,
-            video_hwnd,
-            ctrl_hwnd,
-            pl_hwnd,
-            pl_hdr_hwnd,
-            list_hwnd,
-            url_dlg_hwnd: ptr::null_mut(),
-            url_edit_hwnd: ptr::null_mut(),
-            font_ui: ptr::null_mut(),
-            font_title: ptr::null_mut(),
-            font_small: ptr::null_mut(),
-            font_mono: ptr::null_mut(),
-            font_badge: ptr::null_mut(),
-            bg_brush: init_bg,
-            panel_brush: init_panel,
-            hdr_hits: Vec::new(),
-            ctrl_hits: Vec::new(),
-            pl_hits: Vec::new(),
-            seek_rc: RECT::default(),
-            vol_rc: RECT::default(),
-            hdr_hover: BtnId::None,
-            ctrl_hover: BtnId::None,
-            pl_hover: BtnId::None,
-            dragging_seek: false,
-            dragging_vol: false,
-            drag_pos: 0.0,
-            cfg,
-            playlist: Vec::new(),
-            current: 0,
-            current_title: String::new(),
-            media_badge: String::new(),
-            pos: 0.0,
-            dur: 0.0,
-            paused: true,
-            muted: false,
-            speed: 1.0,
-            sub_visible: true,
-            ab_state: 0,
-            show_remaining: false,
-            aspect_idx: 0,
-            rotate_idx: 0,
-            rng_state: 0x9e37_79b9_7f4a_7c15,
-            playlist_visible: false,
-            fullscreen: false,
-            fs_controls_hidden: false,
-            last_cursor: POINT::default(),
-            idle_ticks: 0,
-            mpv,
+            hinst, dpi, gp, main_hwnd: hwnd, header_hwnd, video_hwnd, ctrl_hwnd,
+            pl_hwnd, pl_hdr_hwnd, list_hwnd, url_dlg_hwnd: ptr::null_mut(), url_edit_hwnd: ptr::null_mut(),
+            about_hwnd: ptr::null_mut(), shortcuts_hwnd: ptr::null_mut(),
+            font_ui: ptr::null_mut(), font_title: ptr::null_mut(), font_big: ptr::null_mut(),
+            font_small: ptr::null_mut(), font_mono: ptr::null_mut(), font_badge: ptr::null_mut(),
+            bg_brush: init_bg, panel_brush: init_panel,
+            hdr_hits: Vec::new(), ctrl_hits: Vec::new(), pl_hits: Vec::new(),
+            about_hits: Vec::new(), sc_hits: Vec::new(),
+            seek_rc: RECT::default(), vol_rc: RECT::default(),
+            hdr_hover: BtnId::None, ctrl_hover: BtnId::None, pl_hover: BtnId::None,
+            about_hover: BtnId::None, sc_hover: BtnId::None,
+            dragging_seek: false, dragging_vol: false, drag_pos: 0.0,
+            cfg, playlist: Vec::new(), current: 0, current_title: String::new(), media_badge: String::new(),
+            pos: 0.0, dur: 0.0, paused: true, muted: false, speed: 1.0, sub_visible: true, ab_state: 0,
+            show_remaining: false, aspect_idx: 0, rotate_idx: 0, rng_state: 0x9e37_79b9_7f4a_7c15,
+            playlist_visible: false, fullscreen: false, fs_controls_hidden: false,
+            last_cursor: POINT::default(), idle_ticks: 0, mpv,
         });
         rebuild_fonts_and_brushes(&mut app);
         APP = Box::into_raw(app);
@@ -3157,18 +3315,14 @@ fn main() {
 
         let args: Vec<String> = std::env::args().skip(1).collect();
         if !args.is_empty() {
-            for a in args {
-                add_file(&mut *APP, a, false);
-            }
+            for a in args { add_file(&mut *APP, a, false); }
             play_index(&mut *APP, 0);
         } else if (*APP).cfg.auto_resume && !(&(*APP).cfg.last_file).is_empty() && Path::new(&(*APP).cfg.last_file).exists() {
             let last = (*APP).cfg.last_file.clone();
             let pos = (*APP).cfg.last_pos;
             add_file(&mut *APP, last, true);
             if pos > 2.0 {
-                if let Some(m) = &(*APP).mpv {
-                    m.seek_abs(pos);
-                }
+                if let Some(m) = &(*APP).mpv { m.seek_abs(pos); }
             }
         }
 
