@@ -35,7 +35,8 @@ jobs:
             dpkg-dev \
             p7zip-full \
             mingw-w64 \
-            nsis
+            nsis \
+          sudo apt-get install -y curl findutils gcc git libglib2.0-dev libgtk-4-dev libmpv-dev make pkg-config
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
