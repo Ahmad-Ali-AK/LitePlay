@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="liteplay"
-VERSION="4.9.9"
+VERSION="5.0.1"
 WITH_CODECS="${WITH_CODECS:-0}"
 ARCH="$(dpkg --print-architecture)"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

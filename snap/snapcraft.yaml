@@ -1,0 +1,60 @@
+name: liteplay
+title: LitePlay
+base: core22
+version: '5.0.1'
+summary: Lightweight VLC-like media player written in Rust (GTK4 + libmpv)
+description: |
+  LitePlay is a fast, minimal, bloat-free desktop media player built in Rust
+  using GTK4 and libmpv. It keeps the essential playback features you expect
+  from VLC—hardware-accelerated video, audio/subtitle track switching, external
+  subtitles, playback speed, aspect ratio, rotation, picture adjustments,
+  A-B loop, screenshots, playlists (M3U/M3U8), network streams, drag-and-drop,
+  9 heritage themes, 5 built-in fonts, and classic hotkeys—with no telemetry,
+  plugins, cloud feeds, or extra bloat.
+
+  Created by Ahmed Ali (احمد) — Made with Love 🇵🇰
+  GitHub: https://github.com/Ahmad-Ali-AK/LitePlay
+
+license: GPL-3.0-or-later
+grade: stable
+confinement: strict
+icon: assets/liteplay.svg
+contact: https://github.com/Ahmad-Ali-AK/LitePlay/issues
+source-code: https://github.com/Ahmad-Ali-AK/LitePlay
+issues: https://github.com/Ahmad-Ali-AK/LitePlay/issues
+website: https://github.com/Ahmad-Ali-AK/LitePlay
+
+apps:
+  liteplay:
+    command: bin/liteplay
+    desktop: share/applications/liteplay.desktop
+    extensions: [gnome]
+    plugs:
+      - desktop
+      - desktop-legacy
+      - wayland
+      - x11
+      - opengl
+      - audio-playback
+      - home
+      - removable-media
+      - network
+      - screen-inhibit-control
+
+parts:
+  liteplay:
+    plugin: rust
+    source: .
+    build-packages:
+      - pkg-config
+      - libgtk-4-dev
+      - libglib2.0-dev
+      - libmpv-dev
+    stage-packages:
+      - libmpv2
+    override-build: |
+      cargo build --release --manifest-path Cargo.toml
+      install -D -m 0755 target/release/liteplay "$SNAPCRAFT_PART_INSTALL/bin/liteplay"
+      install -D -m 0644 assets/liteplay.desktop "$SNAPCRAFT_PART_INSTALL/share/applications/liteplay.desktop"
+      install -D -m 0644 assets/liteplay.svg "$SNAPCRAFT_PART_INSTALL/share/icons/hicolor/scalable/apps/liteplay.svg"
+      sed -i 's|^Icon=.*|Icon=${SNAP}/share/icons/hicolor/scalable/apps/liteplay.svg|' "$SNAPCRAFT_PART_INSTALL/share/applications/liteplay.desktop"

@@ -3477,10 +3477,10 @@ unsafe fn show_shortcuts_dialog(app: &Rc<AppState>) {
     gtk_window_present(win);
 }
 
-unsafe fn show_about_dialog(app: &Rc<AppState>) {
+unsafe fn show_about_shortcuts_dialog(parent: *mut GtkWindow) {
     let win = gtk_window_new() as *mut GtkWindow;
-    gtk_window_set_title(win, cstr("About LitePlay").as_ptr());
-    gtk_window_set_transient_for(win, app.window);
+    gtk_window_set_title(win, cstr("Keyboard Shortcuts").as_ptr());
+    gtk_window_set_transient_for(win, parent);
     gtk_window_set_modal(win, GTRUE);
     gtk_window_set_default_size(win, 540, 560);
     attach_esc_close(win);
@@ -3488,7 +3488,90 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
 
-    let title = gtk_label_new(cstr("LitePlay v4.9.9").as_ptr());
+    let title = gtk_label_new(cstr("Keyboard Shortcuts").as_ptr());
+    gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
+    gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
+    gtk_box_append(outer as *mut GtkBox, title);
+
+    let scrolled = gtk_scrolled_window_new();
+    gtk_widget_set_vexpand(scrolled, GTRUE);
+    gtk_scrolled_window_set_policy(
+        scrolled as *mut GtkScrolledWindow,
+        GTK_POLICY_NEVER,
+        GTK_POLICY_AUTOMATIC,
+    );
+    let sc_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    let shortcuts = [
+        ("Space", "Play or Pause current media"),
+        ("F / F11 / Double-click", "Toggle Fullscreen mode"),
+        ("Esc", "Exit Fullscreen / close dialogs"),
+        ("← / →", "Seek backward / forward 5 seconds (Shift: 1s, Ctrl: 60s)"),
+        ("↑ / ↓ / Scroll wheel", "Adjust volume ±5% (boost up to 150%)"),
+        ("M", "Mute / Unmute audio"),
+        ("[ / ] / Backspace", "Decrease / Increase / Reset playback speed (1.0x)"),
+        (". / ,", "Step one frame forward / backward"),
+        ("S", "Save PNG screenshot to ~/Pictures"),
+        ("V / C", "Toggle subtitles visibility / Cycle subtitle track"),
+        ("B", "Cycle embedded audio track"),
+        ("J / K", "Adjust audio delay ±100 ms"),
+        ("G / H", "Adjust subtitle delay ±100 ms"),
+        ("L", "Set A point / B point / Clear A-B loop"),
+        ("R / Z", "Cycle repeat mode (Off/All/One) / Toggle shuffle"),
+        ("N / Shift+P", "Play next / previous item in playlist"),
+        ("P / Ctrl+L", "Show / hide collapsible playlist sidebar"),
+        ("Ctrl+O / Ctrl+Shift+O", "Open media file(s) / Open folder recursively"),
+        ("Ctrl+N", "Open HTTP/HTTPS/RTSP/HLS/UDP network stream"),
+        ("I", "Show detailed Media Info"),
+        ("Q / Ctrl+Q", "Quit LitePlay (saves progress & settings)"),
+    ];
+    for (key, desc) in shortcuts {
+        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        let k = gtk_label_new(cstr(key).as_ptr());
+        gtk_widget_add_css_class(k, cstr("shortcut-key").as_ptr());
+        gtk_widget_set_size_request(k, 165, -1);
+        gtk_label_set_xalign(k as *mut GtkLabel, 0.5);
+
+        let d = gtk_label_new(cstr(desc).as_ptr());
+        gtk_label_set_xalign(d as *mut GtkLabel, 0.0);
+        gtk_widget_set_hexpand(d, GTRUE);
+
+        gtk_box_append(row as *mut GtkBox, k);
+        gtk_box_append(row as *mut GtkBox, d);
+        gtk_box_append(sc_box as *mut GtkBox, row);
+    }
+    gtk_scrolled_window_set_child(scrolled as *mut GtkScrolledWindow, sc_box);
+    gtk_box_append(outer as *mut GtkBox, scrolled);
+
+    let ok = gtk_button_new_with_label(cstr("Close").as_ptr());
+    gtk_widget_add_css_class(ok, cstr("accent-btn").as_ptr());
+    gtk_widget_set_halign(ok, GTK_ALIGN_END);
+    gtk_widget_set_margin_top(ok, 6);
+    unsafe extern "C" fn on_sc_close(_b: *mut GtkButton, data: *mut c_void) {
+        gtk_window_destroy(data as *mut GtkWindow);
+    }
+    connect_signal(
+        ok,
+        "clicked",
+        std::mem::transmute(on_sc_close as unsafe extern "C" fn(*mut GtkButton, *mut c_void)),
+        win as *mut c_void,
+    );
+    gtk_box_append(outer as *mut GtkBox, ok);
+    gtk_window_set_child(win, outer);
+    gtk_window_present(win);
+}
+
+unsafe fn show_about_dialog(app: &Rc<AppState>) {
+    let win = gtk_window_new() as *mut GtkWindow;
+    gtk_window_set_title(win, cstr("About LitePlay").as_ptr());
+    gtk_window_set_transient_for(win, app.window);
+    gtk_window_set_modal(win, GTRUE);
+    gtk_window_set_default_size(win, 520, 380);
+    attach_esc_close(win);
+
+    let outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_widget_add_css_class(outer, cstr("dialog-card").as_ptr());
+
+    let title = gtk_label_new(cstr("LitePlay v5.0.1").as_ptr());
     gtk_widget_add_css_class(title, cstr("welcome-title").as_ptr());
     gtk_label_set_xalign(title as *mut GtkLabel, 0.0);
     gtk_box_append(outer as *mut GtkBox, title);
@@ -3512,7 +3595,7 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     gtk_box_append(outer as *mut GtkBox, link);
 
     let details = [
-        ("Version", "4.9.9"),
+        ("Version", "5.0.1"),
         ("Engine", "libmpv2 + GTK4 OpenGL (bundled codecs)"),
         ("Appearance", "9 built-in themes & 5 fonts"),
         ("License", "GPL-3.0-or-later"),
@@ -3571,65 +3654,35 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
     );
     gtk_box_append(outer as *mut GtkBox, auto_resume_chk);
 
-    gtk_box_append(
-        outer as *mut GtkBox,
-        gtk_separator_new(GTK_ORIENTATION_HORIZONTAL),
-    );
-    gtk_box_append(outer as *mut GtkBox, menu_section_label("KEYBOARD SHORTCUTS"));
+    let btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_margin_top(btn_row, 10);
 
-    let scrolled = gtk_scrolled_window_new();
-    gtk_widget_set_vexpand(scrolled, GTRUE);
-    gtk_scrolled_window_set_policy(
-        scrolled as *mut GtkScrolledWindow,
-        GTK_POLICY_NEVER,
-        GTK_POLICY_AUTOMATIC,
-    );
-    let sc_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    let shortcuts = [
-        ("Space", "Play or Pause current media"),
-        ("F / F11 / Double-click", "Toggle Fullscreen mode"),
-        ("Esc", "Exit Fullscreen / close dialogs"),
-        ("← / →", "Seek backward / forward 5 seconds (Shift: 1s, Ctrl: 60s)"),
-        ("↑ / ↓ / Scroll wheel", "Adjust volume ±5% (boost up to 150%)"),
-        ("M", "Mute / Unmute audio"),
-        ("[ / ] / Backspace", "Decrease / Increase / Reset playback speed (1.0x)"),
-        (". / ,", "Step one frame forward / backward"),
-        ("S", "Save PNG screenshot to ~/Pictures"),
-        ("V / C", "Toggle subtitles visibility / Cycle subtitle track"),
-        ("B", "Cycle embedded audio track"),
-        ("J / K", "Adjust audio delay ±100 ms"),
-        ("G / H", "Adjust subtitle delay ±100 ms"),
-        ("L", "Set A point / B point / Clear A-B loop"),
-        ("R / Z", "Cycle repeat mode (Off/All/One) / Toggle shuffle"),
-        ("N / Shift+P", "Play next / previous item in playlist"),
-        ("P / Ctrl+L", "Show / hide collapsible playlist sidebar"),
-        ("Ctrl+O / Ctrl+Shift+O", "Open media file(s) / Open folder recursively"),
-        ("Ctrl+N", "Open HTTP/HTTPS/RTSP/HLS/UDP network stream"),
-        ("I", "Show detailed Media Info"),
-        ("Q / Ctrl+Q", "Quit LitePlay (saves progress & settings)"),
-    ];
-    for (key, desc) in shortcuts {
-        let row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-        let k = gtk_label_new(cstr(key).as_ptr());
-        gtk_widget_add_css_class(k, cstr("shortcut-key").as_ptr());
-        gtk_widget_set_size_request(k, 165, -1);
-        gtk_label_set_xalign(k as *mut GtkLabel, 0.5);
-
-        let d = gtk_label_new(cstr(desc).as_ptr());
-        gtk_label_set_xalign(d as *mut GtkLabel, 0.0);
-        gtk_widget_set_hexpand(d, GTRUE);
-
-        gtk_box_append(row as *mut GtkBox, k);
-        gtk_box_append(row as *mut GtkBox, d);
-        gtk_box_append(sc_box as *mut GtkBox, row);
+    let sc_btn = gtk_button_new_with_label(cstr("Shortcuts").as_ptr());
+    gtk_widget_add_css_class(sc_btn, cstr("ghost-btn").as_ptr());
+    unsafe extern "C" fn on_open_sc(_b: *mut GtkButton, data: *mut c_void) {
+        show_about_shortcuts_dialog(data as *mut GtkWindow);
     }
-    gtk_scrolled_window_set_child(scrolled as *mut GtkScrolledWindow, sc_box);
-    gtk_box_append(outer as *mut GtkBox, scrolled);
+    connect_signal(
+        sc_btn,
+        "clicked",
+        std::mem::transmute(on_open_sc as unsafe extern "C" fn(*mut GtkButton, *mut c_void)),
+        win as *mut c_void,
+    );
+    gtk_box_append(btn_row as *mut GtkBox, sc_btn);
+
+    let updates_btn = gtk_link_button_new_with_label(
+        cstr("https://github.com/Ahmad-Ali-AK/LitePlay/releases").as_ptr(),
+        cstr("Check Updates").as_ptr(),
+    );
+    gtk_widget_add_css_class(updates_btn, cstr("ghost-btn").as_ptr());
+    gtk_box_append(btn_row as *mut GtkBox, updates_btn);
+
+    let spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(spacer, GTRUE);
+    gtk_box_append(btn_row as *mut GtkBox, spacer);
 
     let ok = gtk_button_new_with_label(cstr("Close").as_ptr());
     gtk_widget_add_css_class(ok, cstr("accent-btn").as_ptr());
-    gtk_widget_set_halign(ok, GTK_ALIGN_END);
-    gtk_widget_set_margin_top(ok, 6);
     unsafe extern "C" fn on_ok(_b: *mut GtkButton, data: *mut c_void) {
         gtk_window_destroy(data as *mut GtkWindow);
     }
@@ -3639,7 +3692,9 @@ unsafe fn show_about_dialog(app: &Rc<AppState>) {
         std::mem::transmute(on_ok as unsafe extern "C" fn(*mut GtkButton, *mut c_void)),
         win as *mut c_void,
     );
-    gtk_box_append(outer as *mut GtkBox, ok);
+    gtk_box_append(btn_row as *mut GtkBox, ok);
+    gtk_box_append(outer as *mut GtkBox, btn_row);
+
     gtk_window_set_child(win, outer);
     gtk_window_present(win);
 }

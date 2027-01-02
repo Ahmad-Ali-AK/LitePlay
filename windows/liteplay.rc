@@ -1,8 +1,8 @@
 1 ICON "liteplay.ico"
 
 1 VERSIONINFO
-FILEVERSION     4,9,9,0
-PRODUCTVERSION  4,9,9,0
+FILEVERSION     5,0,1,0
+PRODUCTVERSION  5,0,1,0
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -15,12 +15,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "Ahmed Ali"
             VALUE "FileDescription",  "LitePlay - Lightweight Media Player"
-            VALUE "FileVersion",      "4.9.9"
+            VALUE "FileVersion",      "5.0.1"
             VALUE "InternalName",     "liteplay"
             VALUE "LegalCopyright",   "Ahmed Ali - https://github.com/Ahmad-Ali-AK/LitePlay"
             VALUE "OriginalFilename", "liteplay.exe"
             VALUE "ProductName",      "LitePlay"
-            VALUE "ProductVersion",   "4.9.9"
+            VALUE "ProductVersion",   "5.0.1"
             VALUE "Comments",         "https://github.com/Ahmad-Ali-AK/LitePlay"
         END
     END

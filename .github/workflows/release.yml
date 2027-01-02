@@ -109,3 +109,37 @@ jobs:
             *.deb
             *.AppImage
             *.exe
+
+  build-snap:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Snapcraft
+        run: sudo snap install snapcraft --classic
+
+      - name: Build lite Snap package
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          snapcraft pack --destructive-mode
+          mv liteplay_*.snap "LitePlay-${VER}-amd64.snap" || true
+
+      - name: Build with-codecs Snap package
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          cp snap/snapcraft.yaml /tmp/snapcraft-lite.yaml
+          cp snap-with-codecs/snapcraft.yaml snap/snapcraft.yaml
+          snapcraft pack --destructive-mode
+          mv /tmp/snapcraft-lite.yaml snap/snapcraft.yaml
+          mv liteplay-codecs_*.snap "LitePlay-${VER}-with-codecs-amd64.snap" || true
+
+      - name: Upload Snap packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            *.snap

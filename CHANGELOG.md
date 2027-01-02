@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.0.1] - 2027-01-02
+
+### Added & Changed
+- **About & Keyboard Shortcuts Parity (Linux)**: Updated the Linux About dialog to match the Windows layout — compact About card with **Shortcuts** button (opens a dedicated scrollable **Keyboard Shortcuts** modal with rounded key badges), **Check Updates** link button, and **Close** button while preserving all functionality including the **Auto-resume last video** toggle.
+- **Snap Store Packages (Lite + With Codecs)**: Added `snap/snapcraft.yaml` (`liteplay`), `snap-with-codecs/snapcraft.yaml` (`liteplay-codecs`), `scripts/build_snap.sh`, and a `build-snap` job in `.github/workflows/release.yml` to build and upload both `LitePlay-<ver>-amd64.snap` and `LitePlay-<ver>-with-codecs-amd64.snap`.
+- Bumped all Linux, Snap, and Windows targets to `v5.0.1`.
+
 ## [4.9.9] - 2027-01-02
 
 ### Fixed & Improved
