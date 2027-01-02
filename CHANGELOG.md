@@ -1,5 +1,11 @@
 # Changelog
 
+## [5.1.3] - 2027-01-02
+
+### Added & Changed
+- **Flathub / Flatpak Packages (Lite + With Codecs)**: Added `flatpak/io.github.ahmad_ali_ak.LitePlay.yml`, `flatpak/io.github.ahmad_ali_ak.LitePlay.with-codecs.yml`, AppStream metadata (`flatpak/io.github.ahmad_ali_ak.LitePlay.metainfo.xml`), `scripts/build_flatpak.sh`, and a `build-flatpak` job in `.github/workflows/release.yml` using `org.gnome.Platform` 47 to build and upload both `LitePlay-<ver>-x86_64.flatpak` and `LitePlay-<ver>-with-codecs-x86_64.flatpak`.
+- Bumped all Linux (`.deb`, `.AppImage`, Snap, Flatpak) and Windows (`.exe`, NSIS installer) targets to `v5.1.3`.
+
 ## [5.0.1] - 2027-01-02
 
 ### Added & Changed

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="5.0.1"
+VERSION="5.1.3"
 WITH_CODECS="${WITH_CODECS:-0}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 

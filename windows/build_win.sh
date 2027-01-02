@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="5.0.1"
+VERSION="5.1.3"
 WIN_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$WIN_DIR/.." && pwd)"
 MINGW_ROOT="$HOME/.local/mingw-sysroot/root"

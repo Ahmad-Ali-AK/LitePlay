@@ -1,0 +1,3 @@
+cargo:rerun-if-changed=liteplay.rc
+cargo:rerun-if-changed=liteplay.ico
+cargo:warning=windres not found; Windows PE icon resource was not embedded (runtime icon fallback remains active).

@@ -11,7 +11,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr;
 
-const VERSION: &str = "5.0.1";
+const VERSION: &str = "5.1.3";
 const APP_ICO: &[u8] = include_bytes!("../liteplay.ico");
 const GITHUB_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay";
 const RELEASES_URL: &str = "https://github.com/Ahmad-Ali-AK/LitePlay/releases";

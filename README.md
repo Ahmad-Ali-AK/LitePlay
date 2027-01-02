@@ -36,13 +36,13 @@ LitePlay comes with **9 built-in themes**.
 ## Installing the `.deb`
 
 ```bash
-sudo apt install ./liteplay_5.0.1_amd64.deb
+sudo apt install ./liteplay_5.1.3_amd64.deb
 ```
 
 Or with `dpkg`:
 
 ```bash
-sudo dpkg -i liteplay_5.0.1_amd64.deb
+sudo dpkg -i liteplay_5.1.3_amd64.deb
 sudo apt -f install
 ```
 

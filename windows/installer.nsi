@@ -1,13 +1,13 @@
 ; LitePlay Windows Installer (NSIS MUI2)
 ; Build with:
-;   makensis -DVERSION=5.0.1 -DVARIANT="" -DEXE_PATH="LitePlay-5.0.1-x64.exe" -DOUT_FILE="LitePlay-5.0.1-Setup-x64.exe" windows/installer.nsi
-;   makensis -DVERSION=5.0.1 -DVARIANT=" (With Codecs)" -DEXE_PATH="LitePlay-5.0.1-with-codecs-x64.exe" -DOUT_FILE="LitePlay-5.0.1-with-codecs-Setup-x64.exe" windows/installer.nsi
+;   makensis -DVERSION=5.1.3 -DVARIANT="" -DEXE_PATH="LitePlay-5.1.3-x64.exe" -DOUT_FILE="LitePlay-5.1.3-Setup-x64.exe" windows/installer.nsi
+;   makensis -DVERSION=5.1.3 -DVARIANT=" (With Codecs)" -DEXE_PATH="LitePlay-5.1.3-with-codecs-x64.exe" -DOUT_FILE="LitePlay-5.1.3-with-codecs-Setup-x64.exe" windows/installer.nsi
 
 !include "MUI2.nsh"
 !include "x64.nsh"
 
 !ifndef VERSION
-  !define VERSION "5.0.1"
+  !define VERSION "5.1.3"
 !endif
 !ifndef VARIANT
   !define VARIANT ""
