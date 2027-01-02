@@ -75,7 +75,12 @@ modules:
       build-args:
         - --share=network
     build-commands:
-      - cargo build --release --manifest-path Cargo.toml
+      - |
+        export LD_LIBRARY_PATH="/app/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        export LIBRARY_PATH="/app/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+        export PKG_CONFIG_PATH="/app/lib/pkgconfig:/app/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+        export RUSTFLAGS="-L native=/app/lib -C link-arg=-Wl,-rpath-link,/app/lib${RUSTFLAGS:+ $RUSTFLAGS}"
+        cargo build --release --manifest-path Cargo.toml
       - install -Dm755 target/release/liteplay /app/bin/liteplay
       - install -Dm644 assets/liteplay.desktop /app/share/applications/io.github.ahmad_ali_ak.LitePlay.desktop
       - sed -i 's|^Icon=.*|Icon=io.github.ahmad_ali_ak.LitePlay|' /app/share/applications/io.github.ahmad_ali_ak.LitePlay.desktop

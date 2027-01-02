@@ -5,11 +5,33 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn find_soname(soname: &str) -> Option<PathBuf> {
+    for var in &["LIBRARY_PATH", "LD_LIBRARY_PATH"] {
+        if let Some(paths) = env::var_os(var) {
+            for dir in env::split_paths(&paths) {
+                if dir.as_os_str().is_empty() {
+                    continue;
+                }
+                let p = dir.join(soname);
+                if p.exists() {
+                    return Some(if p.is_absolute() {
+                        p
+                    } else {
+                        fs::canonicalize(&p).unwrap_or(p)
+                    });
+                }
+            }
+        }
+    }
+
     let candidates = [
+        "/app/lib",
+        "/app/lib/x86_64-linux-gnu",
+        "/app/lib/aarch64-linux-gnu",
         "/usr/lib/x86_64-linux-gnu",
         "/usr/lib/aarch64-linux-gnu",
         "/usr/lib64",
         "/usr/lib",
+        "/usr/local/lib",
         "/lib/x86_64-linux-gnu",
         "/lib/aarch64-linux-gnu",
     ];
@@ -19,6 +41,7 @@ fn find_soname(soname: &str) -> Option<PathBuf> {
             return Some(p);
         }
     }
+
     if let Ok(output) = Command::new("ldconfig").arg("-p").output() {
         let text = String::from_utf8_lossy(&output.stdout);
         for line in text.lines() {
@@ -33,6 +56,7 @@ fn find_soname(soname: &str) -> Option<PathBuf> {
             }
         }
     }
+
     None
 }
 
@@ -64,5 +88,7 @@ fn main() {
     }
 
     println!("cargo:rustc-link-search=native={}", link_dir.display());
+    println!("cargo:rerun-if-env-changed=LIBRARY_PATH");
+    println!("cargo:rerun-if-env-changed=LD_LIBRARY_PATH");
     println!("cargo:rerun-if-changed=build.rs");
 }
